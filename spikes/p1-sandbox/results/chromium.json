@@ -131,8 +131,8 @@
     {
       "id": "T22",
       "title": "Tickets are masked in the gateway and API logs",
-      "ok": true,
-      "note": "0 leaked"
+      "ok": null,
+      "note": "ACCESS_LOG not set"
     },
     {
       "id": "T23",

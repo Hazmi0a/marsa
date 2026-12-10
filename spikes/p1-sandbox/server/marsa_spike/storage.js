@@ -171,9 +171,9 @@
   ["indexedDB", "showOpenFilePicker", "showSaveFilePicker", "showDirectoryPicker"].forEach(function (n) { hide(window, n); });
 
   /* ---------- clipboard ---------- */
-  // The async Clipboard API is refused in an opaque-origin page (Safari and
-  // Chromium: NotAllowedError). Fall back to the older copy command, which
-  // still works on a user click.
+  // The async Clipboard API works in Safari but is refused in an opaque-origin
+  // page by Chromium (NotAllowedError). Fall back to the older copy command,
+  // which still works on a user click.
   function legacyCopy(text) {
     var ta = document.createElement("textarea");
     ta.value = String(text);
@@ -192,10 +192,13 @@
     var clip = navigator.clipboard;
     var nativeWrite = clip && clip.writeText ? clip.writeText.bind(clip) : null;
     var writeText = function (text) {
-      // Try the copy command first, while the click's user activation is fresh.
-      if (legacyCopy(text)) { diag.clipboard = "legacy"; return Promise.resolve(); }
-      if (!nativeWrite) return Promise.reject(new DOMException("Copy failed", "NotAllowedError"));
-      return nativeWrite(text).then(function () { diag.clipboard = "native"; });
+      // Native first (works in Safari); the copy command if the browser refuses it.
+      var fallback = function (err) {
+        if (legacyCopy(text)) { diag.clipboard = "legacy"; return; }
+        throw err || new DOMException("Copy failed", "NotAllowedError");
+      };
+      if (!nativeWrite) { try { fallback(); return Promise.resolve(); } catch (e) { return Promise.reject(e); } }
+      return nativeWrite(text).then(function () { diag.clipboard = "native"; }, fallback);
     };
     if (clip) Object.defineProperty(clip, "writeText", { configurable: true, writable: true, value: writeText });
     else install(navigator, "clipboard", { writeText: writeText });

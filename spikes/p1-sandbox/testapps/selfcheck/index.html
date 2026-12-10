@@ -20,7 +20,7 @@
   <button onclick="dl()">1. Download a file</button>
   <button onclick="window.print()">2. Print</button>
   <a href="mailto:test@example.com?subject=Marsa%20spike">3. Email link (opens mail app)</a>
-  <button id="copyBtn" onclick="navigator.clipboard.writeText('marsa copy test').then(function(){ row('Copy to clipboard (paste somewhere to confirm)', 'PASS', 'via ' + (window.marsa ? marsa._diag.clipboard : '?')); }, function(e){ row('Copy to clipboard', 'FAIL', e.name); })">4. Copy to clipboard</button>
+  <button id="copyBtn" onclick="copyResults()">4. Copy results (paste them into the chat)</button>
   <button onclick="alert('5. alert works')">5. Alert</button>
   <a href="./">6. Reload via link</a>
 </p>
@@ -35,6 +35,14 @@
     rows.appendChild(tr);
   }
   function ok(name, cond, detail) { row(name, cond ? 'PASS' : 'FAIL', detail); }
+  function resultsText() {
+    return 'Marsa self-check\n' + navigator.userAgent + '\n' + results.map(function (r) { return r.res + '  ' + r.name + (r.detail ? '  — ' + r.detail : ''); }).join('\n');
+  }
+  function copyResults() {
+    navigator.clipboard.writeText(resultsText()).then(function () {
+      row('Copy to clipboard (paste to confirm)', 'PASS', 'via ' + (window.marsa ? marsa._diag.clipboard : '?'));
+    }, function (e) { row('Copy to clipboard', 'FAIL', e.name); });
+  }
   function dl() { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['ok'], { type: 'text/plain' })); a.download = 'marsa-check.txt'; document.body.appendChild(a); a.click(); a.remove(); }
   document.getElementById('ua').textContent = navigator.userAgent;
   var violations = [];
