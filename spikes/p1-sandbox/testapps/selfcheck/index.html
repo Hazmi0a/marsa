@@ -60,7 +60,11 @@
 
   var checks = [
     fetch('marker.txt').then(function (r) { return r.text(); }).then(function (t) { ok('Fetch own relative file', t.trim() === 'ok', t.trim()); }, function (e) { ok('Fetch own relative file', false, e.message); }),
-    fetch('http://fx-ok.localhost:8080/rate').then(function (r) { return r.json(); }).then(function (j) { ok('Allowlisted outside host reachable, no Referer', j.SAR_per_USD === 3.75 && j.referer === '', JSON.stringify(j)); }, function (e) { ok('Allowlisted outside host reachable', false, e.message); }),
+    fetch('http://fx-ok.localhost:8080/rate').then(function (r) { return r.json(); }).then(function (j) {
+      var rate = j.SAR_per_USD || (j.rates && j.rates.SAR);
+      ok('Allowlisted outside host reachable (live rate API)', !!rate, 'SAR per USD = ' + rate);
+      if ('referer' in j) ok('No Referer sent to outside host', j.referer === '', 'referer="' + j.referer + '"');
+    }, function (e) { ok('Allowlisted outside host reachable', false, e.message); }),
     fetch('http://blocked.localhost:8080/rate').then(function () { ok('Host not on allowlist blocked', false, 'reached'); }, function () { ok('Host not on allowlist blocked', true, 'blocked'); }),
     fetch('http://portal.localhost:8080/').then(function () { ok('Portal blocked', false, 'reached'); }, function () { ok('Portal blocked', true, 'blocked'); }),
     // wait just over 1 s so the renewed ticket differs from the issued one

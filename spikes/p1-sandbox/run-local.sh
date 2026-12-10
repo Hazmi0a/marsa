@@ -14,7 +14,7 @@ export LISTEN=8080 API_UPSTREAM=127.0.0.1:8000 PUBLISHED_ROOT="$RUN/data/publish
   echo "}"
 } > "$RUN/nginx.conf"
 nginx -t -c "$RUN/nginx.conf"
-MARSA_DATA="$RUN/data" MARSA_TESTAPPS="$HERE/testapps" PYTHONPATH="$HERE/api" \
+MARSA_DATA="$RUN/data" MARSA_TESTAPPS="$HERE/testapps" PYTHONPATH="$HERE/server" \
   nohup uvicorn marsa_spike.main:app --host 127.0.0.1 --port 8000 --no-access-log > "$RUN/logs/api.log" 2>&1 &
 echo $! > "$RUN/api.pid"
 nginx -c "$RUN/nginx.conf"

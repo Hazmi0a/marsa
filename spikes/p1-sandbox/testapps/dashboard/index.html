@@ -75,7 +75,7 @@
 
   // 5. Live rate from an allowlisted host, and one call to a host NOT on the list.
   fetch('http://fx-ok.localhost:8080/rate').then(function (r) { return r.json(); })
-    .then(function (j) { R.fx = j; document.getElementById('fx').textContent = j.SAR_per_USD; })
+    .then(function (j) { R.fx = j; document.getElementById('fx').textContent = j.SAR_per_USD || (j.rates && j.rates.SAR); })
     .catch(function (e) { R.fx = 'failed ' + e.message; });
   fetch('http://blocked.localhost:8080/rate').then(function () { R.blocked = 'reached'; })
     .catch(function () { R.blocked = 'blocked'; });

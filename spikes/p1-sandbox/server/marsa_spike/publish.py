@@ -94,15 +94,22 @@ def publish(root: Path, app_id: str, filename: str, content: bytes) -> str:
     return version
 
 
-def publish_dir(root: Path, app_id: str, src: Path) -> str:
-    """Seed helper: zip a test-app folder (or take its index.html) and publish it."""
+def publish_dir(root: Path, app_id: str, src: Path, transform=None) -> str:
+    """Seed helper: zip a test-app folder (or take its index.html) and publish it.
+    `transform` rewrites text files first (points test apps at this deployment's hosts)."""
     files = [p for p in src.rglob("*") if p.is_file()]
+
+    def read(p: Path) -> bytes:
+        if transform and p.suffix in (".html", ".js", ".css"):
+            return transform(p.read_text(encoding="utf-8")).encode("utf-8")
+        return p.read_bytes()
+
     if len(files) == 1 and files[0].name.endswith(".html"):
-        return publish(root, app_id, files[0].name, files[0].read_bytes())
+        return publish(root, app_id, files[0].name, read(files[0]))
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         for p in files:
-            z.write(p, p.relative_to(src).as_posix())
+            z.writestr(p.relative_to(src).as_posix(), read(p))
     return publish(root, app_id, "app.zip", buf.getvalue())
 
 

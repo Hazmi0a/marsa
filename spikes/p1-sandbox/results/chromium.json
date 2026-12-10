@@ -6,7 +6,7 @@
       "id": "T01",
       "title": "Open without sign-in goes to sign-in",
       "ok": true,
-      "note": "http://apps.localhost:8080/_sso/login?next=/a/dash7k2m9q/"
+      "note": "http://apps.localhost:8081/_sso/login?next=/a/dash7k2m9q/"
     },
     {
       "id": "T02",
@@ -18,7 +18,7 @@
       "id": "T03",
       "title": "Open redirects into /a/<id>/t/<ticket>/",
       "ok": true,
-      "note": "http://apps.localhost:8080/a/dash7k2m9q/t/***/"
+      "note": "http://apps.localhost:8081/a/dash7k2m9q/t/***/"
     },
     {
       "id": "T04",
@@ -60,7 +60,7 @@
       "id": "T10",
       "title": "Reload with an expired ticket re-checks access and lands on the same page with a new ticket",
       "ok": true,
-      "note": "http://apps.localhost:8080/a/multi3p6r1/t/***/page2.html"
+      "note": "http://apps.localhost:8081/a/multi3p6r1/t/***/page2.html"
     },
     {
       "id": "T11",
@@ -131,8 +131,8 @@
     {
       "id": "T22",
       "title": "Tickets are masked in the gateway and API logs",
-      "ok": true,
-      "note": "0 leaked"
+      "ok": null,
+      "note": "ACCESS_LOG not set"
     },
     {
       "id": "T23",
@@ -144,7 +144,7 @@
       "id": "T24",
       "title": "Self-check page: all in-page checks pass",
       "ok": true,
-      "note": "16 rows"
+      "note": "17 rows"
     },
     {
       "id": "T30",
