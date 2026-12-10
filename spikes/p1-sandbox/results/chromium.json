@@ -1,0 +1,324 @@
+{
+  "name": "chromium",
+  "version": "158.0.8127.88",
+  "results": [
+    {
+      "id": "T01",
+      "title": "Open without sign-in goes to sign-in",
+      "ok": true,
+      "note": "http://apps.localhost:8080/_sso/login?next=/a/dash7k2m9q/"
+    },
+    {
+      "id": "T02",
+      "title": "User not on viewer list is refused (403, request access)",
+      "ok": true,
+      "note": "403"
+    },
+    {
+      "id": "T03",
+      "title": "Open redirects into /a/<id>/t/<ticket>/",
+      "ok": true,
+      "note": "http://apps.localhost:8080/a/dash7k2m9q/t/***/"
+    },
+    {
+      "id": "T04",
+      "title": "Served page carries enforced CSP sandbox without allow-same-origin",
+      "ok": true,
+      "note": "sandbox allow-scripts allow-forms allow-downloads allow-modals allow-top-navigation-to-custom-protocols; default-src 'no"
+    },
+    {
+      "id": "T05",
+      "title": "Page runs with an opaque origin",
+      "ok": true,
+      "note": "self.origin=null"
+    },
+    {
+      "id": "T06",
+      "title": "App files load through the ticket (page, inline script, data: image)",
+      "ok": true,
+      "note": "[]"
+    },
+    {
+      "id": "T07",
+      "title": "Tampered ticket is refused for a file (401)",
+      "ok": true,
+      "note": "401"
+    },
+    {
+      "id": "T08",
+      "title": "Ticket for app A is refused on app B (401)",
+      "ok": true,
+      "note": "401"
+    },
+    {
+      "id": "T09",
+      "title": "Ticket for app A cannot read app B's store (401)",
+      "ok": true,
+      "note": "401"
+    },
+    {
+      "id": "T10",
+      "title": "Reload with an expired ticket re-checks access and lands on the same page with a new ticket",
+      "ok": true,
+      "note": "http://apps.localhost:8080/a/multi3p6r1/t/***/page2.html"
+    },
+    {
+      "id": "T11",
+      "title": "Expired ticket on a sub-resource is refused (401)",
+      "ok": true,
+      "note": "401"
+    },
+    {
+      "id": "T12",
+      "title": "Store write from the sandboxed page reaches the API (CORS, text/plain, no preflight)",
+      "ok": true,
+      "note": "200"
+    },
+    {
+      "id": "T13",
+      "title": "Store calls arrive with Origin: null and no cookie (ticket is the only credential)",
+      "ok": true,
+      "note": "origin=null cookieSeen=false"
+    },
+    {
+      "id": "T14",
+      "title": "Renewed ticket replaces the one in the page URL (history.replaceState)",
+      "ok": true,
+      "note": "ok"
+    },
+    {
+      "id": "T15",
+      "title": "Reload after rotation works and keeps the data",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "id": "T16",
+      "title": "Allowlisted outside API works (connect-src allowlist)",
+      "ok": true,
+      "note": "{\"host\":\"fx-ok.localhost\",\"SAR_per_USD\":3.75,\"referer\":\"\",\"cookie\":\"\"}"
+    },
+    {
+      "id": "T17",
+      "title": "No Referer (so no ticket) is sent to outside hosts",
+      "ok": true,
+      "note": "referer=\"\""
+    },
+    {
+      "id": "T18",
+      "title": "Host not on the allowlist is blocked",
+      "ok": true,
+      "note": "blocked"
+    },
+    {
+      "id": "T19",
+      "title": "Portal is not reachable from an app",
+      "ok": true,
+      "note": "blocked"
+    },
+    {
+      "id": "T20",
+      "title": "Allowlisted web-font stylesheet loads (style-src allowlist)",
+      "ok": true,
+      "note": "rgb(1, 2, 3)"
+    },
+    {
+      "id": "T21",
+      "title": "An app cannot even call another app's path (connect-src is the app's own path)",
+      "ok": true,
+      "note": "blocked"
+    },
+    {
+      "id": "T22",
+      "title": "Tickets are masked in the gateway and API logs",
+      "ok": null,
+      "note": "ACCESS_LOG not set"
+    },
+    {
+      "id": "T23",
+      "title": "Info: does CSP 'self' match in an opaque-origin page?",
+      "ok": null,
+      "note": "img=loaded script=loaded fetch=ok\n violations=0"
+    },
+    {
+      "id": "T24",
+      "title": "Self-check page: all in-page checks pass",
+      "ok": true,
+      "note": "17 rows"
+    },
+    {
+      "id": "T30",
+      "title": "localStorage replaced by the storage script",
+      "ok": true,
+      "note": "ok"
+    },
+    {
+      "id": "T31",
+      "title": "sessionStorage replaced (page memory, per tab)",
+      "ok": true,
+      "note": "ok"
+    },
+    {
+      "id": "T32",
+      "title": "Storage behaves like Storage (instanceof, keys, property access)",
+      "ok": true,
+      "note": "{\"inst\":true,\"keys\":[\"dash.lastOpen\",\"dash.opens\"]}"
+    },
+    {
+      "id": "T33",
+      "title": "Storage API details (length, key, getItem null, for-in, delete, in, JSON.stringify)",
+      "ok": true,
+      "note": "{\"len\":2,\"k0\":\"a\",\"b\":\"2\",\"missing\":null,\"forin\":\"a,b\",\"afterDelete\":1,\"inOp\":true,\"json\":\"{\\\"b\\\":\\\"2\\\"}\"}"
+    },
+    {
+      "id": "T34",
+      "title": "Over-quota write throws QuotaExceededError like a browser",
+      "ok": true,
+      "note": "QuotaExceededError"
+    },
+    {
+      "id": "T35",
+      "title": "IndexedDB hidden, app takes its fallback",
+      "ok": true,
+      "note": "fallback / hidden"
+    },
+    {
+      "id": "T36",
+      "title": "File System Access hidden, app falls back to the normal file picker",
+      "ok": true,
+      "note": "fallback / hidden"
+    },
+    {
+      "id": "T37",
+      "title": "In-browser file import works (FileReader / File.text)",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "id": "T38",
+      "title": "document.cookie works in page memory instead of throwing",
+      "ok": true,
+      "note": "remember=1"
+    },
+    {
+      "id": "T39",
+      "title": "Downloads work (blob + a[download], allow-downloads)",
+      "ok": true,
+      "note": "kpi.csv"
+    },
+    {
+      "id": "T40",
+      "title": "Modal dialogs work (allow-modals)",
+      "ok": true,
+      "note": "1"
+    },
+    {
+      "id": "T41",
+      "title": "print() is not blocked by the sandbox",
+      "ok": true,
+      "note": "no sandbox console messages"
+    },
+    {
+      "id": "T42",
+      "title": "Shared scope: another viewer sees the data on next open",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "id": "T43",
+      "title": "Read-only viewer: writes stay in page memory, no error, nothing saved",
+      "ok": true,
+      "note": "{\"ok\":true,\"theme\":\"light\",\"can\":false,\"afterReopen\":\"dark\"}"
+    },
+    {
+      "id": "T44",
+      "title": "Read-only viewer: first refused write logged once per page",
+      "ok": true,
+      "note": "2 log rows for 2 page opens"
+    },
+    {
+      "id": "T45",
+      "title": "Per-viewer scope: one-key app keeps each viewer's answers separate",
+      "ok": true,
+      "note": "carol saw [], alice sees [\"Alice\"]"
+    },
+    {
+      "id": "T46",
+      "title": "Owner exports all viewers' data (one entry per viewer)",
+      "ok": true,
+      "note": "alice,carol"
+    },
+    {
+      "id": "T47",
+      "title": "AI-runtime storage absent, app falls back to localStorage",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "id": "T48",
+      "title": "Import and merge of several JSON files works",
+      "ok": true,
+      "note": ""
+    },
+    {
+      "id": "T49",
+      "title": "Clipboard copy works on a click (legacy copy fallback)",
+      "ok": true,
+      "note": "ok via legacy"
+    },
+    {
+      "id": "T50",
+      "title": "Info: mailto link (needs a mail client; confirm by hand)",
+      "ok": null,
+      "note": "mailto:owner@example.com?subject=Questionnaire%20answers → clicked, no sandbox error; page still on app"
+    },
+    {
+      "id": "T51",
+      "title": "Re-upload of a self-exported file: same link, exactly one platform script, data kept",
+      "ok": true,
+      "note": "{\"status\":200,\"scriptInExport\":1,\"scriptServed\":1,\"responses\":3}"
+    },
+    {
+      "id": "T52",
+      "title": "Relative CSS, JS and fetch keep the ticket and load",
+      "ok": true,
+      "note": "{\"color\":\"rgb(0, 128, 0)\",\"data\":2}"
+    },
+    {
+      "id": "T53",
+      "title": "Root-relative link fails as expected (scan flags these)",
+      "ok": true,
+      "note": "failed"
+    },
+    {
+      "id": "T54",
+      "title": "Platform store API (marsa.store get/set/list) works",
+      "ok": true,
+      "note": "{\"v\":{\"a\":1,\"list\":[1,2]},\"l\":[\"multi.counter\",\"multi.obj\"]}"
+    },
+    {
+      "id": "T55",
+      "title": "Link to page 2 keeps the ticket; localStorage shared across pages",
+      "ok": true,
+      "note": "{\"counter\":\"1\",\"session\":null}"
+    },
+    {
+      "id": "T56",
+      "title": "sessionStorage does not survive a page change (page memory; HD-12 note)",
+      "ok": null,
+      "note": "page2 sessionStorage=null"
+    },
+    {
+      "id": "T57",
+      "title": "Sub-folder page gets the storage script (../_marsa/storage.js)",
+      "ok": true,
+      "note": "{\"counter\":\"2\",\"marsa\":true}"
+    },
+    {
+      "id": "T58",
+      "title": "sessionStorage is per tab (new tab starts fresh; app sets its own)",
+      "ok": true,
+      "note": "tab-3"
+    }
+  ]
+}

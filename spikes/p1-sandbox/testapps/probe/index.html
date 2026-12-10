@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>CSP 'self' probe</title></head>
+<body><h1>CSP 'self' probe</h1>
+<!-- Served with a CSP that uses 'self' instead of the full app path, to see
+     whether 'self' matches anything in an opaque-origin page. -->
+<img id="img" src="pixel.svg" onload="window.__app.img='loaded'" onerror="window.__app.img='blocked'">
+<script>
+  window.__app = { violations: [] };
+  document.addEventListener('securitypolicyviolation', function (e) { window.__app.violations.push(e.effectiveDirective + ' ' + e.blockedURI); });
+  fetch('data.txt').then(function (r) { return r.text(); }).then(function (t) { window.__app.fetch = t; }, function () { window.__app.fetch = 'blocked'; });
+</script>
+<script src="probe.js"></script>
+</body></html>
