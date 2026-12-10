@@ -234,7 +234,7 @@ async function runBrowser(name) {
     check('T48', 'Import and merge of several JSON files works', (await qa2.evaluate(() => window.__app.merged)) === 3);
     await qa2.evaluate(() => window.__app && navigator.clipboard ? null : null);
     await qa2.click('#copy'); await sleep(300);
-    check('T49', 'Info: clipboard write in an opaque-origin page', null, await qa2.evaluate(() => window.__app.clipboard));
+    check('T49', 'Clipboard copy works on a click (legacy copy fallback)', (await qa2.evaluate(() => window.__app.clipboard)) === 'ok', await qa2.evaluate(() => window.__app.clipboard + ' via ' + window.marsa._diag.clipboard));
     const mailHref = await qa2.getAttribute('#mail', 'href');
     let mailNote = 'manual check needed';
     try {

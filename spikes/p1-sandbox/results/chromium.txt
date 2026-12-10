@@ -24,7 +24,7 @@ PASS  T21  An app cannot even call another app's path (connect-src is the app's 
 PASS  T22  Tickets are masked in the gateway and API logs  — 0 leaked
 INFO  T23  Info: does CSP 'self' match in an opaque-origin page?  — img=loaded script=loaded fetch=ok
  violations=0
-PASS  T24  Self-check page: all in-page checks pass  — 16 rows
+PASS  T24  Self-check page: all in-page checks pass  — 17 rows
 PASS  T30  localStorage replaced by the storage script  — ok
 PASS  T31  sessionStorage replaced (page memory, per tab)  — ok
 PASS  T32  Storage behaves like Storage (instanceof, keys, property access)  — {"inst":true,"keys":["dash.lastOpen","dash.opens"]}
@@ -44,7 +44,7 @@ PASS  T45  Per-viewer scope: one-key app keeps each viewer's answers separate  �
 PASS  T46  Owner exports all viewers' data (one entry per viewer)  — alice,carol
 PASS  T47  AI-runtime storage absent, app falls back to localStorage
 PASS  T48  Import and merge of several JSON files works
-INFO  T49  Info: clipboard write in an opaque-origin page  — failed NotAllowedError
+PASS  T49  Clipboard copy works on a click (legacy copy fallback)  — ok via legacy
 INFO  T50  Info: mailto link (needs a mail client; confirm by hand)  — mailto:owner@example.com?subject=Questionnaire%20answers → clicked, no sandbox error; page still on app
 PASS  T51  Re-upload of a self-exported file: same link, exactly one platform script, data kept  — {"status":200,"scriptInExport":1,"scriptServed":1,"responses":3}
 PASS  T52  Relative CSS, JS and fetch keep the ticket and load  — {"color":"rgb(0, 128, 0)","data":2}

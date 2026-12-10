@@ -83,7 +83,9 @@
     // Keep the page URL on the fresh ticket so a later reload or lazy file load uses it.
     try {
       history.replaceState(history.state, "", location.href.replace("/t/" + old + "/", "/t/" + nt + "/"));
-      diag.replaceState = "ok";
+      // Some engines accept the call but leave the URL as it was; record what really happened.
+      diag.replaceState = location.pathname.indexOf("/t/" + nt + "/") >= 0 ? "ok" : "ignored (URL unchanged)";
+      diag.rotations = (diag.rotations || 0) + 1;
     } catch (e) { diag.replaceState = "failed: " + e.name; }
   }
   var lastRenew = Date.now();
@@ -167,6 +169,38 @@
   } catch (e) { diag.installed.cookie = "failed: " + e.name; }
 
   ["indexedDB", "showOpenFilePicker", "showSaveFilePicker", "showDirectoryPicker"].forEach(function (n) { hide(window, n); });
+
+  /* ---------- clipboard ---------- */
+  // The async Clipboard API is refused in an opaque-origin page (Safari and
+  // Chromium: NotAllowedError). Fall back to the older copy command, which
+  // still works on a user click.
+  function legacyCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = String(text);
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+    (document.body || document.documentElement).appendChild(ta);
+    var sel = document.getSelection(), prev = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    ta.select(); ta.setSelectionRange(0, ta.value.length);
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    ta.remove();
+    if (prev && sel) { sel.removeAllRanges(); sel.addRange(prev); }
+    return ok;
+  }
+  try {
+    var clip = navigator.clipboard;
+    var nativeWrite = clip && clip.writeText ? clip.writeText.bind(clip) : null;
+    var writeText = function (text) {
+      // Try the copy command first, while the click's user activation is fresh.
+      if (legacyCopy(text)) { diag.clipboard = "legacy"; return Promise.resolve(); }
+      if (!nativeWrite) return Promise.reject(new DOMException("Copy failed", "NotAllowedError"));
+      return nativeWrite(text).then(function () { diag.clipboard = "native"; });
+    };
+    if (clip) Object.defineProperty(clip, "writeText", { configurable: true, writable: true, value: writeText });
+    else install(navigator, "clipboard", { writeText: writeText });
+    diag.installed.clipboard = "ok";
+  } catch (e) { diag.installed.clipboard = "failed: " + e.name; }
 
   /* ---------- platform storage API (FR-27) ---------- */
   function parse(v) { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch (e) { return v; } }
