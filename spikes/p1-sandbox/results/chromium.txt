@@ -1,0 +1,56 @@
+
+## chromium 158.0.8127.88
+PASS  T01  Open without sign-in goes to sign-in  — http://apps.localhost:8080/_sso/login?next=/a/dash7k2m9q/
+PASS  T02  User not on viewer list is refused (403, request access)  — 403
+PASS  T03  Open redirects into /a/<id>/t/<ticket>/  — http://apps.localhost:8080/a/dash7k2m9q/t/***/
+PASS  T04  Served page carries enforced CSP sandbox without allow-same-origin  — sandbox allow-scripts allow-forms allow-downloads allow-modals allow-top-navigation-to-custom-protocols; default-src 'no
+PASS  T05  Page runs with an opaque origin  — self.origin=null
+PASS  T06  App files load through the ticket (page, inline script, data: image)  — []
+PASS  T07  Tampered ticket is refused for a file (401)  — 401
+PASS  T08  Ticket for app A is refused on app B (401)  — 401
+PASS  T09  Ticket for app A cannot read app B's store (401)  — 401
+PASS  T10  Reload with an expired ticket re-checks access and lands on the same page with a new ticket  — http://apps.localhost:8080/a/multi3p6r1/t/***/page2.html
+PASS  T11  Expired ticket on a sub-resource is refused (401)  — 401
+PASS  T12  Store write from the sandboxed page reaches the API (CORS, text/plain, no preflight)  — 200
+PASS  T13  Store calls arrive with Origin: null and no cookie (ticket is the only credential)  — origin=null cookieSeen=false
+PASS  T14  Renewed ticket replaces the one in the page URL (history.replaceState)  — ok
+PASS  T15  Reload after rotation works and keeps the data
+PASS  T16  Allowlisted outside API works (connect-src allowlist)  — {"host":"fx-ok.localhost","SAR_per_USD":3.75,"referer":"","cookie":""}
+PASS  T17  No Referer (so no ticket) is sent to outside hosts  — referer=""
+PASS  T18  Host not on the allowlist is blocked  — blocked
+PASS  T19  Portal is not reachable from an app  — blocked
+PASS  T20  Allowlisted web-font stylesheet loads (style-src allowlist)  — rgb(1, 2, 3)
+PASS  T21  An app cannot even call another app's path (connect-src is the app's own path)  — blocked
+PASS  T22  Tickets are masked in the gateway and API logs  — 0 leaked
+INFO  T23  Info: does CSP 'self' match in an opaque-origin page?  — img=loaded script=loaded fetch=ok
+ violations=0
+PASS  T24  Self-check page: all in-page checks pass  — 16 rows
+PASS  T30  localStorage replaced by the storage script  — ok
+PASS  T31  sessionStorage replaced (page memory, per tab)  — ok
+PASS  T32  Storage behaves like Storage (instanceof, keys, property access)  — {"inst":true,"keys":["dash.lastOpen","dash.opens"]}
+PASS  T33  Storage API details (length, key, getItem null, for-in, delete, in, JSON.stringify)  — {"len":2,"k0":"a","b":"2","missing":null,"forin":"a,b","afterDelete":1,"inOp":true,"json":"{\"b\":\"2\"}"}
+PASS  T34  Over-quota write throws QuotaExceededError like a browser  — QuotaExceededError
+PASS  T35  IndexedDB hidden, app takes its fallback  — fallback / hidden
+PASS  T36  File System Access hidden, app falls back to the normal file picker  — fallback / hidden
+PASS  T37  In-browser file import works (FileReader / File.text)
+PASS  T38  document.cookie works in page memory instead of throwing  — remember=1
+PASS  T39  Downloads work (blob + a[download], allow-downloads)  — kpi.csv
+PASS  T40  Modal dialogs work (allow-modals)  — 1
+PASS  T41  print() is not blocked by the sandbox  — no sandbox console messages
+PASS  T42  Shared scope: another viewer sees the data on next open
+PASS  T43  Read-only viewer: writes stay in page memory, no error, nothing saved  — {"ok":true,"theme":"light","can":false,"afterReopen":"dark"}
+PASS  T44  Read-only viewer: first refused write logged once per page  — 2 log rows for 2 page opens
+PASS  T45  Per-viewer scope: one-key app keeps each viewer's answers separate  — carol saw [], alice sees ["Alice"]
+PASS  T46  Owner exports all viewers' data (one entry per viewer)  — alice,carol
+PASS  T47  AI-runtime storage absent, app falls back to localStorage
+PASS  T48  Import and merge of several JSON files works
+INFO  T49  Info: clipboard write in an opaque-origin page  — failed NotAllowedError
+INFO  T50  Info: mailto link (needs a mail client; confirm by hand)  — mailto:owner@example.com?subject=Questionnaire%20answers → clicked, no sandbox error; page still on app
+PASS  T51  Re-upload of a self-exported file: same link, exactly one platform script, data kept  — {"status":200,"scriptInExport":1,"scriptServed":1,"responses":3}
+PASS  T52  Relative CSS, JS and fetch keep the ticket and load  — {"color":"rgb(0, 128, 0)","data":2}
+PASS  T53  Root-relative link fails as expected (scan flags these)  — failed
+PASS  T54  Platform store API (marsa.store get/set/list) works  — {"v":{"a":1,"list":[1,2]},"l":["multi.counter","multi.obj"]}
+PASS  T55  Link to page 2 keeps the ticket; localStorage shared across pages  — {"counter":"1","session":null}
+INFO  T56  sessionStorage does not survive a page change (page memory; HD-12 note)  — page2 sessionStorage=null
+PASS  T57  Sub-folder page gets the storage script (../_marsa/storage.js)  — {"counter":"2","marsa":true}
+PASS  T58  sessionStorage is per tab (new tab starts fresh; app sets its own)  — tab-3

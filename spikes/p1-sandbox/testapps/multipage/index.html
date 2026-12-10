@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multi-file app (synthetic test app)</title>
+<!-- Synthetic test app uploaded as a .zip: relative CSS, JS, JSON and pages
+     (must keep the ticket in the path), one root-relative link (expected to
+     fail; the scan flags these), a sub-folder page. -->
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<h1>Multi-file app <small>(synthetic)</small></h1>
+<p><a id="p2" href="page2.html">Page 2</a> · <a id="p3" href="sub/page3.html">Sub-folder page</a></p>
+<p id="styled">styled by css/style.css</p>
+<pre id="out"></pre>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+# Project Marsa P1 spike: access ticket (HD-03) + storage script (HD-04).
+#   docker compose up --build      then open http://portal.localhost:8080/
+# Throwaway: SQLite stands in for PostgreSQL, a volume for object storage,
+# and a stub sign-in for Keycloak.
+services:
+  api:
+    build: ./api
+    environment:
+      MARSA_APPS_ORIGIN: http://apps.localhost:8080
+      MARSA_PORTAL_ORIGIN: http://portal.localhost:8080
+      MARSA_ALLOWLIST: http://fonts-ok.localhost:8080 http://fx-ok.localhost:8080
+      MARSA_TICKET_IDLE: "900"
+      MARSA_TICKET_MAX: "36000"
+    volumes:
+      - marsa-data:/srv/marsa
+      - ./testapps:/srv/testapps:ro
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on: [api]
+    ports: ["8080:80"]
+    environment:
+      LISTEN: "80"
+      API_UPSTREAM: api:8000
+      PUBLISHED_ROOT: /srv/marsa/published
+      CACHE_DIR: /var/cache/nginx/marsa-auth
+      PORT_SUFFIX: ":8080"
+    volumes:
+      - ./nginx/marsa.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - marsa-data:/srv/marsa:ro
+volumes:
+  marsa-data:

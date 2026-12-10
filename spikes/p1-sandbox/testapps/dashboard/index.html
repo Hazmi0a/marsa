@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<title>Team KPI dashboard (synthetic test app)</title>
+<!-- Synthetic test app. Copies the technical patterns of AI-made single-file
+     dashboards (inline everything, data: images, web font, live rate API,
+     localStorage settings/caches, sessionStorage, IndexedDB + File System
+     Access with fallbacks, CSV/JSON import and download, print). All data is
+     invented. -->
+<link rel="stylesheet" href="http://fonts-ok.localhost:8080/css">
+<style>
+  body { font-family: 'SpikeFont', system-ui, sans-serif; margin: 2rem; }
+  body.dark { background: #111; color: #eee; }
+  .card { display: inline-block; border: 1px solid #ccc; padding: 1rem; margin: .5rem; min-width: 10rem; }
+  @media print { button { display: none; } }
+</style>
+</head>
+<body>
+<h1>Team KPI dashboard <small>(synthetic)</small></h1>
+<img id="logo" alt="logo" width="16" height="16"
+     src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==">
+<p>
+  <button id="theme" onclick="toggleTheme()">Toggle theme</button>
+  <button id="seen" onclick="markSeen()">Mark updates seen</button>
+  <button id="csv" onclick="downloadCsv()">Download CSV</button>
+  <button id="print" onclick="window.print()">Print</button>
+  <label>Import CSV <input id="file" type="file" accept=".csv,.json"></label>
+  <button id="pick" onclick="pickFile()">Open file…</button>
+</p>
+<div class="card">Tickets closed<br><b id="k1">١٢٣</b></div>
+<div class="card">Rate SAR/USD<br><b id="fx">…</b></div>
+<div class="card" lang="ar" dir="rtl">مؤشر الأداء<br><b>٣٫٧٥</b></div>
+<span class="marsa-font-probe">font probe</span>
+<pre id="out"></pre>
+<script>
+  // Results for the automated test (window.__app).
+  var R = window.__app = { errors: [], violations: [], log: [] };
+  document.addEventListener('securitypolicyviolation', function (e) {
+    R.violations.push(e.effectiveDirective + ' ' + e.blockedURI);
+  });
+  window.addEventListener('error', function (e) { R.errors.push(String(e.message)); });
+
+  // 1. Settings and caches in localStorage (the main pattern).
+  var settings = JSON.parse(localStorage.getItem('dash.settings') || '{"currency":"SAR","refresh":5}');
+  if (localStorage.theme === 'dark') document.body.classList.add('dark');
+  R.opens = Number(localStorage.getItem('dash.opens') || 0) + 1;
+  localStorage.setItem('dash.opens', String(R.opens));
+  localStorage['dash.lastOpen'] = new Date().toISOString();       // property-style write
+  R.keys = Object.keys(localStorage).sort();
+  R.storageIsStorage = (typeof Storage !== 'undefined') && (localStorage instanceof Storage);
+  function toggleTheme() {
+    var dark = localStorage.theme !== 'dark';
+    localStorage.theme = dark ? 'dark' : 'light';
+    document.body.classList.toggle('dark', dark);
+  }
+  function markSeen() { localStorage.setItem('dash.seen', JSON.stringify({ at: Date.now(), ids: [1, 2, 3] })); }
+
+  // 2. sessionStorage for the current tab's filter.
+  sessionStorage.setItem('dash.tabFilter', 'open');
+  R.session = sessionStorage.getItem('dash.tabFilter');
+
+  // 3. IndexedDB cache with a fallback (opaque origin: indexedDB.open throws or is hidden).
+  R.idb = 'none';
+  try {
+    if (window.indexedDB) {
+      var req = indexedDB.open('dash-cache');
+      req.onsuccess = function () { R.idb = 'opened'; };
+      req.onerror = function () { R.idb = 'error'; };
+    } else { R.idb = 'fallback'; }
+  } catch (e) { R.idb = 'threw ' + e.name; }
+
+  // 4. document.cookie read (some generated apps do this for a "remember me").
+  try { document.cookie = 'remember=1'; R.cookie = document.cookie; } catch (e) { R.cookie = 'threw ' + e.name; }
+
+  // 5. Live rate from an allowlisted host, and one call to a host NOT on the list.
+  fetch('http://fx-ok.localhost:8080/rate').then(function (r) { return r.json(); })
+    .then(function (j) { R.fx = j; document.getElementById('fx').textContent = j.SAR_per_USD; })
+    .catch(function (e) { R.fx = 'failed ' + e.message; });
+  fetch('http://blocked.localhost:8080/rate').then(function () { R.blocked = 'reached'; })
+    .catch(function () { R.blocked = 'blocked'; });
+  // and one call into the portal (must be blocked)
+  fetch('http://portal.localhost:8080/').then(function () { R.portal = 'reached'; })
+    .catch(function () { R.portal = 'blocked'; });
+
+  // 6. Downloads (blob + a[download]).
+  function downloadCsv() {
+    var blob = new Blob(['team,closed\nA,12\nB,9\n'], { type: 'text/csv' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'kpi.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  // 7. File System Access first, normal picker as fallback.
+  function pickFile() {
+    if (window.showOpenFilePicker) { R.pick = 'fsa'; window.showOpenFilePicker().catch(function () {}); }
+    else { R.pick = 'fallback'; document.getElementById('file').click(); }
+  }
+  document.getElementById('file').addEventListener('change', function (e) {
+    var f = e.target.files[0]; if (!f) return;
+    f.text().then(function (t) {
+      R.imported = t.split('\n').length;
+      localStorage.setItem('dash.importCache', t);
+    });
+  });
+
+  // 8. Diagnostics about the environment.
+  R.origin = self.origin;
+  try { R.lsThrewBeforeShim = false; void window.localStorage.length; } catch (e) { R.lsThrewBeforeShim = e.name; }
+  R.marsa = !!window.marsa;
+  document.getElementById('out').textContent = JSON.stringify({ opens: R.opens, keys: R.keys }, null, 1);
+</script>
+</body>
+</html>
