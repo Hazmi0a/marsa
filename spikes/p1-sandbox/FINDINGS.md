@@ -1,6 +1,6 @@
 # P1 spike findings: access ticket (HD-03) and storage script (HD-04)
 
-Date: 10 December 2026 · Status: **passed in Chromium (automated), Safari 26.6 and Edge (self-check on the hosted copy); Firefox and the real sample apps still to run** · Raw results: [results/chromium.txt](results/chromium.txt)
+Date: 10 December 2026 · Status: **passed in Chromium (automated), Chrome 158, Safari 26.6 and Edge (self-check on the hosted copy); Firefox and the real sample apps still to run** · Raw results: [results/chromium.txt](results/chromium.txt)
 
 ## Answer first
 
@@ -43,6 +43,7 @@ To close the gate: run `tests/e2e.mjs` with Firefox and WebKit, and open the sel
 |---|---|---|---|
 | Safari 26.6 (macOS) | All pass except URL ticket rotation | Download, print, mailto, alert, copy work | Safari accepts `history.replaceState` but the page URL keeps the old ticket. Saving is unaffected (store calls use the new ticket in memory); after expiry a reload goes through the access check again (T10), so the viewer sees no sign-in. Accept |
 | Edge | All pass | All work | |
+| Chrome 158 (macOS) | All 15 pass, including URL ticket rotation | All work, including copy via the fallback | |
 
 The async Clipboard API is refused in an opaque-origin page by Chromium but works in Safari, so the storage script now falls back to the older copy command (S-7).
 
