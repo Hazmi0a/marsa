@@ -1,6 +1,6 @@
 # P1 spike findings: access ticket (HD-03) and storage script (HD-04)
 
-Date: 10 December 2026 · Status: **passed in Chromium; Firefox, Safari and the three real sample apps still to run** · Raw results: [results/chromium.txt](results/chromium.txt)
+Date: 10 December 2026 · Status: **passed in Chromium (automated), Safari 26.6 and Edge (self-check on the hosted copy); Firefox and the real sample apps still to run** · Raw results: [results/chromium.txt](results/chromium.txt)
 
 ## Answer first
 
@@ -12,8 +12,8 @@ The P1 gate is **not closed yet**: Firefox and Safari could not be run in the bu
 
 | Gate item | Chromium (Chrome, Edge engine) | Firefox | Safari | Evidence |
 |---|---|---|---|---|
-| Access ticket: app files and store calls work without cookies | Pass | Not run | Not run | T03 to T22 |
-| Storage script replaces browser storage in the sandboxed page, with the app CSP | Pass | Not run | Not run | T24, T30 to T58 |
+| Access ticket: app files and store calls work without cookies | Pass (Edge: pass by hand) | Not run | Pass by hand | T03 to T22; self-check |
+| Storage script replaces browser storage in the sandboxed page, with the app CSP | Pass (Edge: pass by hand) | Not run | Pass by hand | T24, T30 to T58; self-check |
 | Tested with the three sample apps | Synthetic copies pass | | | Real apps: to run locally |
 
 To close the gate: run `tests/e2e.mjs` with Firefox and WebKit, and open the self-check app in real Edge, Chrome, Safari and Firefox (README, "Test it"). The one step most likely to differ by browser is replacing `window.localStorage` in an opaque-origin page (`Object.defineProperty` on `window`); the self-check page shows it on its second row.
@@ -37,6 +37,15 @@ To close the gate: run `tests/e2e.mjs` with Firefox and WebKit, and open the sel
 | Re-upload | A self-exported page (outerHTML, carries the platform script) re-uploads to the same link with exactly one platform script, and the data is kept |
 | AI-runtime storage | Apps that try `window.claude.use('db')` first fall back to `localStorage` |
 
+## Hosted copy results (Vercel, 10 December 2026)
+
+| Browser | Self-check | Manual checks | Note |
+|---|---|---|---|
+| Safari 26.6 (macOS) | All pass except URL ticket rotation | Download, print, mailto, alert, copy work | Safari accepts `history.replaceState` but the page URL keeps the old ticket. Saving is unaffected (store calls use the new ticket in memory); after expiry a reload goes through the access check again (T10), so the viewer sees no sign-in. Accept |
+| Edge | All pass | All work | |
+
+The async Clipboard API is refused in an opaque-origin page by Chromium but works in Safari, so the storage script now falls back to the older copy command (S-7).
+
 ## Design changes the spike adds
 
 | # | Finding | Change | Docs |
@@ -46,6 +55,7 @@ To close the gate: run `tests/e2e.mjs` with Firefox and WebKit, and open the sel
 | S-3 | `document.cookie` throws a `SecurityError` in a sandboxed page, which would crash apps that read it | Storage script also keeps `document.cookie` in page memory | 03 storage script, 02 FR-31 |
 | S-4 | Multi-file apps have `.html` pages in sub-folders | The script is inserted into every `.html` file (not only `index.html`), with a relative path that keeps the ticket (`../_marsa/storage.js`) | 03 publish flow |
 | S-5 | The API server's own access log wrote full URLs, including tickets | Ticket masking applies to every hop that logs URLs: gateway, API, and on OCI the load balancer logs | 03 logging, 04 log masking control |
+| S-7 | `navigator.clipboard.writeText` is refused in an opaque-origin page by Chromium (works in Safari) | Storage script falls back to the copy command on a click | 03 storage script, 02 FR-31 |
 | S-6 | The gateway caches the ticket check for 30 s | A removed viewer can still load files for up to 30 s; store calls are checked every time. Accept as the default | 03 ticket table, 04 note |
 
 Small decisions taken (Abdullah asked for momentum; easy to change):
