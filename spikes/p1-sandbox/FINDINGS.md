@@ -1,12 +1,12 @@
 # P1 spike findings: access ticket (HD-03) and storage script (HD-04)
 
-Date: 10 December 2026 · Status: **browser gate closed (15 December 2026): Chromium automated; Chrome 158, Safari 26.6 and Edge by hand on the hosted copy. Firefox deferred by Abdullah. Dummy-data copies of the three real sample apps pass locally (15 December 2026); hosted run by hand to follow** · Raw results: [results/chromium.txt](results/chromium.txt), [results/samples-local.txt](results/samples-local.txt)
+Date: 10 December 2026 · Status: **browser gate closed (15 December 2026): Chromium automated; Chrome 158, Safari 26.6 and Edge by hand on the hosted copy. Firefox deferred by Abdullah. Dummy-data copies of the three real sample apps pass locally and on the hosted copy by hand (15 December 2026). P1 gate closed (Firefox deferred)** · Raw results: [results/chromium.txt](results/chromium.txt), [results/samples-local.txt](results/samples-local.txt)
 
 ## Answer first
 
 Both designs work as written in the HLD, in Chromium 158 (the engine of Chrome and Edge), with synthetic copies of the sample apps' patterns: 49 of 49 automated checks pass, 4 more are information only. Nothing found so far needs an HLD redesign. The spike adds six small design changes (below) that 03 and 04 should pick up.
 
-Update 15 December 2026: Safari, Edge and Chrome passed by hand on the hosted copy, and dummy-data copies of the three real sample apps run through the platform with no errors (below). Firefox is deferred. The last step is Abdullah opening the three copies on the hosted copy.
+Update 15 December 2026: Safari, Edge and Chrome passed by hand on the hosted copy, and dummy-data copies of the three real sample apps run through the platform with no errors (below). Firefox is deferred. Abdullah then opened the three copies on the hosted copy by hand: all work, including the Excel download and the JSON export. The P1 gate is closed.
 
 ## Exit gate (05 Charter, D1 and P1 gate)
 
@@ -14,7 +14,7 @@ Update 15 December 2026: Safari, Edge and Chrome passed by hand on the hosted co
 |---|---|---|---|---|
 | Access ticket: app files and store calls work without cookies | Pass (Edge: pass by hand) | Not run | Pass by hand | T03 to T22; self-check |
 | Storage script replaces browser storage in the sandboxed page, with the app CSP | Pass (Edge: pass by hand) | Not run | Pass by hand | T24, T30 to T58; self-check |
-| Tested with the three sample apps | Synthetic copies pass; dummy-data copies of the real apps pass (local) | | Hosted run by hand to follow | `tests/samples.mjs`, section below |
+| Tested with the three sample apps | Synthetic copies pass; dummy-data copies of the real apps pass (local, automated) | | | `tests/samples.mjs`; hosted copy by hand: all three work (15 December 2026) |
 
 To close the gate: run `tests/e2e.mjs` with Firefox and WebKit, and open the self-check app in real Edge, Chrome, Safari and Firefox (README, "Test it"). The one step most likely to differ by browser is replacing `window.localStorage` in an opaque-origin page (`Object.defineProperty` on `window`); the self-check page shows it on its second row.
 
@@ -65,6 +65,8 @@ The storage script installed in all three (storage, cookie, IndexedDB hidden, fi
 - The Google Fonts stylesheet was refused locally (the local allowlist has only test hosts); the hosted copy allows it.
 
 New finding (S-8 below): `sessionStorage` is kept in page memory, so a reload forgets it. The contracts app keeps "password already entered" there, so it asks for its own password again after a reload. A normal tab would not.
+
+Hosted copy, by hand (Abdullah, 15 December 2026): all three copies work. The facilities dashboard's Excel download and the questionnaire's JSON export work.
 
 Hosting note, Vercel only: a Vercel function accepts at most 4.5 MB per request, so the hosted copy cannot take uploads above that. The platform's own limit (20 MB) is unaffected; this is why the hand-run copies use smaller made-up images.
 
