@@ -27,6 +27,7 @@ testapps/                    synthetic test apps (no real data):
   probe/                     CSP 'self' probe
   selfcheck/                 in-page pass/fail table: open by hand in each real browser
 tests/e2e.mjs                Playwright checks (T01 to T58)
+tests/samples.mjs            runs a folder of real-app copies through the platform (copies not in the repo)
 server/test_unit.py             unit tests for publish + tickets
 ```
 
@@ -89,5 +90,11 @@ By hand in real browsers (the exit gate names Edge, Chrome, Safari and Firefox):
 `http://apps.localhost:8080/_sso/login?as_=alice&next=/a/check8x3v7/` and read the table. Then press the manual buttons (download, print, mailto, clipboard, alert).
 
 With the real sample apps (they hold employer data: run locally only, never commit them): upload each in the portal (blank app id = new app), open the link, use the app, reload, open as carol and bob.
+
+With dummy-data copies of the real apps (made-up values, same code; still kept out of the repo):
+
+```bash
+cd tests && SAMPLES_DIR=/path/to/copies node samples.mjs   # results/samples/samples.json + screenshots
+```
 
 Unit tests: `cd server && python -m pytest -q`

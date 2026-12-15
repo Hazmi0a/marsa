@@ -1,0 +1,11 @@
+Dummy-data copies of the three real sample apps, local stack, Chromium 158, 15 December 2026
+
+sample-contracts-dashboard.html  0.66 MB  upload=ok  plain_errors=0  platform_errors=0  readonly_errors=0
+  action: passed app gate; keys after reload: []; kept: True; app password asked again after reload: True
+  CSP refusals: 9; owner export: {}
+sample-facilities-dashboard.html  1.2 MB  upload=ok  plain_errors=0  platform_errors=0  readonly_errors=0
+  action: clicked theme switch; keys after reload: ['hd-theme']; kept: True; app password asked again after reload: False
+  CSP refusals: 0; owner export: {'_shared': '1 keys'}
+sample-systems-questionnaire.html  0.19 MB  upload=ok  plain_errors=0  platform_errors=0  readonly_errors=0
+  action: ticked first system; keys after reload: ['hd-it-implemented-v6']; kept: True; app password asked again after reload: False
+  CSP refusals: 0; owner export: {'carol': '1 keys'}
