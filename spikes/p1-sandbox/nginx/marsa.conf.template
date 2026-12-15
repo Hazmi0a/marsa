@@ -1,0 +1,124 @@
+# Project Marsa P1 spike gateway. Rendered with envsubst for:
+#   ${LISTEN} ${API_UPSTREAM} ${PUBLISHED_ROOT} ${CACHE_DIR}
+# Hosts use *.localhost, which Chrome, Edge and Firefox resolve to 127.0.0.1
+# by themselves (Safari: add them to /etc/hosts, see README).
+
+# Never write tickets to logs (HD-03 leak control).
+map $request_uri $marsa_masked_uri {
+    "~^(?<pre>/a/[^/]+/t/)[^/]+(?<post>.*)$" "${pre}***${post}";
+    default $request_uri;
+}
+log_format marsa '$remote_addr [$time_local] "$request_method $marsa_masked_uri" $status $body_bytes_sent ref="$http_referer" dest=$http_sec_fetch_dest';
+
+# A navigation (document load) with a bad ticket goes back through the access check;
+# any other request just gets 401.
+map "$http_sec_fetch_dest:$http_accept" $marsa_is_doc {
+    "~^document:"      1;
+    "~^:.*text/html"   1;   # browsers without Sec-Fetch-Dest
+    default            0;
+}
+
+proxy_cache_path ${CACHE_DIR} levels=1 keys_zone=marsa_auth:1m max_size=10m inactive=1m;
+
+upstream marsa_api { server ${API_UPSTREAM}; }
+
+# ----------------------------------------------------------------- apps host
+server {
+    listen ${LISTEN};
+    server_name apps.localhost;
+    access_log /dev/stdout marsa;
+    server_tokens off;
+
+    # Store API and storage script: the API checks the ticket itself and
+    # answers CORS for Origin: null (sandboxed pages).
+    location ~ ^/a/[A-Za-z0-9_-]+/t/[^/]+/_marsa/ {
+        proxy_pass http://marsa_api;
+        proxy_set_header Host $host;
+        add_header Referrer-Policy no-referrer always;
+        add_header X-Content-Type-Options nosniff always;
+    }
+
+    # App files behind the ticket.
+    location ~ ^/a/(?<app>[A-Za-z0-9_-]+)/t/(?<ticket>[^/]+)/(?<path>.*)$ {
+        auth_request /_marsa_auth;
+        auth_request_set $marsa_csp $upstream_http_x_marsa_csp;
+        error_page 401 403 = @marsa_reopen;
+
+        root ${PUBLISHED_ROOT};
+        try_files /$app/live/$path /$app/live/${path}index.html =404;
+
+        # Enforced sandbox (opaque origin, no allow-same-origin) + app CSP (HD-02, HD-16, HD-17).
+        add_header Content-Security-Policy $marsa_csp always;
+        add_header Referrer-Policy no-referrer always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Cross-Origin-Opener-Policy same-origin always;
+        add_header Cache-Control "private, no-cache" always;
+        # The page has an opaque origin, so even fetch('data.json') of its own
+        # file is cross-origin. The ticket in the URL is the credential, so a
+        # wildcard without credentials adds no access.
+        add_header Access-Control-Allow-Origin * always;
+    }
+
+    location @marsa_reopen {
+        if ($marsa_is_doc = 1) {
+            return 302 /a/$app/?next=/$path;
+        }
+        return 401;
+    }
+
+    location = /_marsa_auth {
+        internal;
+        proxy_pass http://marsa_api/internal/auth;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Marsa-App $app;
+        proxy_set_header X-Marsa-Ticket $ticket;
+        # Short cache, so each file in a page does not hit the API (revocation delay <= 30 s).
+        proxy_cache marsa_auth;
+        proxy_cache_key "$app|$ticket";
+        proxy_cache_valid 200 30s;
+        proxy_cache_valid 401 0s;
+    }
+
+    # Open (access check + ticket issue) and the stub sign-in.
+    location ~ ^/(a/[A-Za-z0-9_-]+/?$|_sso/) {
+        proxy_pass http://marsa_api;
+        proxy_set_header Host $host;
+        add_header Referrer-Policy no-referrer always;
+    }
+
+    location / { return 404; }
+}
+
+# --------------------------------------------------------------- portal host
+server {
+    listen ${LISTEN};
+    server_name portal.localhost;
+    access_log /dev/stdout marsa;
+    client_max_body_size 20m;   # upload limit default (02, sample-app finding 9)
+    location /_test/ { proxy_pass http://marsa_api/portal/_test/; }
+    location / {
+        proxy_pass http://marsa_api/portal/;
+        proxy_set_header Host $host;
+    }
+}
+
+# ------------------------------------------ stand-ins for outside hosts
+# On the allowlist: a web-font stylesheet host and a currency-rate API.
+server {
+    listen ${LISTEN};
+    server_name fonts-ok.localhost;
+    access_log /dev/stdout marsa;
+    location = /css { default_type text/css; add_header Access-Control-Allow-Origin *; return 200 "@font-face{font-family:'SpikeFont';src:url(http://fonts-ok.localhost${PORT_SUFFIX}/font.woff2) format('woff2')} .marsa-font-probe{color:rgb(1, 2, 3)}"; }
+    location = /font.woff2 { default_type font/woff2; add_header Access-Control-Allow-Origin *; return 200 "not-a-real-font"; }
+}
+server {
+    listen ${LISTEN};
+    server_name fx-ok.localhost blocked.localhost;
+    access_log /dev/stdout marsa;
+    location / {
+        default_type application/json;
+        add_header Access-Control-Allow-Origin * always;
+        return 200 '{"host":"$host","SAR_per_USD":3.75,"referer":"$http_referer","cookie":"$http_cookie"}';
+    }
+}

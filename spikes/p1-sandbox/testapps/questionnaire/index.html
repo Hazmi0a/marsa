@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Multi-respondent questionnaire (synthetic test app)</title>
+<!-- Synthetic test app. Copies the technical patterns of an AI-made
+     questionnaire: whole state in ONE localStorage key, tries an AI-runtime
+     storage first, JSON export / self-saving HTML export, mailto hand-off,
+     clipboard copy, import + merge, beforeunload. Invented content. -->
+<style> body { font-family: system-ui, sans-serif; margin: 2rem; } textarea { width: 30rem; height: 4rem; } </style>
+</head>
+<body>
+<h1>Readiness questionnaire <small>(synthetic)</small></h1>
+<form id="f" onsubmit="event.preventDefault(); window.save();">
+  <p>Respondent <input id="who" name="who"></p>
+  <p>Q1. How ready is your team? <select id="q1"><option>Low<option>Medium<option>High</select></p>
+  <p>Q2. Comments <textarea id="q2"></textarea></p>
+  <button id="saveBtn">Save</button>
+</form>
+<p>
+  <button id="export" onclick="exportJson()">Export my answers (JSON)</button>
+  <button id="selfexport" onclick="selfExport()">Save as HTML</button>
+  <button id="copy" onclick="copySummary()">Copy summary</button>
+  <a id="mail" href="mailto:owner@example.com?subject=Questionnaire%20answers">Email the owner</a>
+  <label>Import answers <input id="imp" type="file" accept=".json" multiple></label>
+</p>
+<pre id="out"></pre>
+<script>
+  var R = window.__app = { errors: [] };
+  window.addEventListener('error', function (e) { R.errors.push(String(e.message)); });
+  var KEY = 'questionnaire-state-v1';
+  var state = { responses: {}, version: 1 };
+
+  // Generated apps often try an AI runtime's storage first, then localStorage.
+  var db = null;
+  try { if (window.claude && window.claude.use) db = window.claude.use('db'); } catch (e) { db = null; }
+  R.usedRuntimeDb = !!db;
+
+  function load() {
+    try { state = JSON.parse(localStorage.getItem(KEY)) || state; } catch (e) { R.loadError = e.name; }
+    render();
+  }
+  function persist() { localStorage.setItem(KEY, JSON.stringify(state)); }
+  function save() {
+    var who = document.getElementById('who').value || 'anonymous';
+    state.responses[who] = { q1: document.getElementById('q1').value, q2: document.getElementById('q2').value, at: Date.now() };
+    persist(); render(); dirty = false; R.saved = (R.saved || 0) + 1;
+  }
+  function render() { document.getElementById('out').textContent = JSON.stringify(state, null, 1); R.state = state; }
+  function download(name, text, type) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  function exportJson() { download('answers.json', JSON.stringify(state), 'application/json'); }
+  function selfExport() {
+    // Bake the data into a copy of the page and save it as a new HTML file.
+    var html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+    download('questionnaire-filled.html', html, 'text/html');
+  }
+  function copySummary() {
+    var text = Object.keys(state.responses).length + ' responses';
+    if (!navigator.clipboard) { R.clipboard = 'no api'; return; }
+    navigator.clipboard.writeText(text).then(function () { R.clipboard = 'ok'; }, function (e) { R.clipboard = 'failed ' + e.name; });
+  }
+  document.getElementById('imp').addEventListener('change', function (e) {
+    Promise.all(Array.from(e.target.files).map(function (f) { return f.text(); })).then(function (texts) {
+      texts.forEach(function (t) {
+        var other = JSON.parse(t);
+        Object.assign(state.responses, other.responses || other);
+      });
+      persist(); render(); R.merged = Object.keys(state.responses).length;
+    });
+  });
+  var dirty = false;
+  document.getElementById('f').addEventListener('input', function () { dirty = true; });
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+  load();
+</script>
+</body>
+</html>

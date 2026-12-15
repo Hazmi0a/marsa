@@ -1,0 +1,4 @@
+fastapi==0.167.0
+uvicorn==0.54.0
+python-multipart
+psycopg[binary]>=3.2  # only when DATABASE_URL is set

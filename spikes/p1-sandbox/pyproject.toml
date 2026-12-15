@@ -1,0 +1,12 @@
+[project]
+name = "marsa-p1-spike"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "python-multipart>=0.0.9",
+  "psycopg[binary]>=3.2",
+]
+
+[tool.vercel]
+entrypoint = "app:app"

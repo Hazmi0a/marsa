@@ -1,0 +1,7 @@
+tests/
+results/
+nginx/
+server/Dockerfile
+server/test_unit.py
+docker-compose.yml
+*.sh
