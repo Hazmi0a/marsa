@@ -1,6 +1,6 @@
 # P1 spike findings: access ticket (HD-03) and storage script (HD-04)
 
-Date: 10 December 2026 · Status: **passed in Chromium (automated), Chrome 158, Safari 26.6 and Edge (self-check on the hosted copy); Firefox and the real sample apps still to run** · Raw results: [results/chromium.txt](results/chromium.txt)
+Date: 10 December 2026 · Status: **browser gate closed (15 December 2026): Chromium automated; Chrome 158, Safari 26.6 and Edge by hand on the hosted copy. Firefox deferred by Abdullah. Real sample apps still to run** · Raw results: [results/chromium.txt](results/chromium.txt)
 
 ## Answer first
 
