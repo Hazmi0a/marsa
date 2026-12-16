@@ -39,7 +39,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y nginx postgresql
       - run: sudo systemctl stop nginx || true
       - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
-      - run: sudo -E env "PATH=$PATH" scripts/dev-native.sh start
+      - run: sudo -E env "PATH=$PATH" MARSA_PG_DIR=/tmp/marsa-pg scripts/dev-native.sh start
       - run: node tests/e2e/mvp.mjs
       - if: always()
         uses: actions/upload-artifact@v4

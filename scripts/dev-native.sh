@@ -12,6 +12,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STATE="${MARSA_DEV_STATE:-$ROOT/.dev}"
 KC_VERSION="${KC_VERSION:-26.8.1}"
 PG_PORT="${PG_PORT:-55432}"
+# The postgres user must be able to reach this folder; on CI runners the home
+# folder is closed to other users, so CI points it at /tmp.
+PGDATA_DIR="${MARSA_PG_DIR:-$STATE/pg}"
 PORT="${MARSA_PORT:-8080}"
 PY="${PYTHON:-$STATE/venv/bin/python}"
 export MARSA_DEV_PASSWORD="${MARSA_DEV_PASSWORD:-Marsa-dev-2026}"
@@ -31,12 +34,12 @@ start() {
     "$STATE/venv/bin/pip" install -q -e "$ROOT/platform/api[test]"
   fi
   # ---- PostgreSQL (HD-06: one service for platform tables, app data and Keycloak)
-  if [ ! -d "$STATE/pg" ]; then
-    mkdir -p "$STATE/pg"; [ "$(id -u)" = 0 ] && chown postgres "$STATE/pg" "$STATE"
-    as_pg "$(pg_bin initdb) -D '$STATE/pg' -U postgres -A trust >/dev/null"
+  if [ ! -d "$PGDATA_DIR" ]; then
+    mkdir -p "$PGDATA_DIR"; [ "$(id -u)" = 0 ] && chown postgres "$PGDATA_DIR"
+    as_pg "$(pg_bin initdb) -D '$PGDATA_DIR' -U postgres -A trust >/dev/null"
   fi
-  [ "$(id -u)" = 0 ] && chown -R postgres "$STATE/pg"
-  as_pg "$(pg_bin pg_ctl) -D '$STATE/pg' -o '-p $PG_PORT -k /tmp -c listen_addresses=127.0.0.1' -l '$STATE/pg/postgres.log' -w start" >/dev/null
+  [ "$(id -u)" = 0 ] && chown -R postgres "$PGDATA_DIR"
+  as_pg "$(pg_bin pg_ctl) -D '$PGDATA_DIR' -o '-p $PG_PORT -k /tmp -c listen_addresses=127.0.0.1' -l '$PGDATA_DIR/postgres.log' -w start" >/dev/null
   for db in marsa keycloak; do
     psql -h 127.0.0.1 -p "$PG_PORT" -U postgres -tAc "select 1 from pg_database where datname='$db'" | grep -q 1 \
       || psql -h 127.0.0.1 -p "$PG_PORT" -U postgres -qc "create database $db"
@@ -88,6 +91,8 @@ open(sys.argv[2], "w").write(out)
 PY
   cat > "$STATE/nginx/nginx.conf" <<EOF
 worker_processes 2;
+# Workers run as the user who started the script, so they can reach the dev folder.
+user $(id -un);
 pid $STATE/run/nginx.pid;
 error_log $STATE/logs/nginx-error.log warn;
 events { worker_connections 512; }
@@ -113,7 +118,7 @@ stop() {
     [ -f "$STATE/run/$n.pid" ] && kill "$(cat "$STATE/run/$n.pid")" 2>/dev/null || true
     rm -f "$STATE/run/$n.pid"
   done
-  [ -d "$STATE/pg" ] && as_pg "$(pg_bin pg_ctl) -D '$STATE/pg' -m fast stop" >/dev/null 2>&1 || true
+  [ -d "$PGDATA_DIR" ] && as_pg "$(pg_bin pg_ctl) -D '$PGDATA_DIR' -m fast stop" >/dev/null 2>&1 || true
   echo stopped
 }
 
@@ -121,6 +126,6 @@ case "${1:-start}" in
   start) start ;;
   stop) stop ;;
   restart) stop; start ;;
-  reset) stop; rm -rf "$STATE/pg" "$STATE/objects" "$STATE/nginx/cache"; echo "reset (Keycloak and venv kept)" ;;
+  reset) stop; rm -rf "$PGDATA_DIR" "$STATE/objects" "$STATE/nginx/cache"; echo "reset (Keycloak and venv kept)" ;;
   *) echo "usage: $0 start|stop|restart|reset"; exit 2 ;;
 esac
