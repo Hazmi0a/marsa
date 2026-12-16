@@ -1,0 +1,147 @@
+# Project Marsa: Compose package for a client's Saudi private cloud (D2, HD-13).
+# Same images as the OKE target. One VM is stage 1 (HD-09); settings come from .env (copy .env.example).
+#
+#   cp .env.example .env    # fill in every value marked REQUIRED
+#   docker compose up -d
+#
+# Object storage: the client's own S3-compatible service (HD-11). For a trial without one, set
+# MARSA_STORAGE=fs and the files live in the `objects` volume (one VM only).
+name: marsa
+
+x-platform: &platform
+  image: ${MARSA_REGISTRY:-ghcr.io/hazmi0a/marsa}/platform:${MARSA_VERSION:-0.1.0}
+  restart: unless-stopped
+  env_file: .env
+  environment: &platform-env
+    MARSA_DATABASE_URL: postgresql://marsa:${POSTGRES_MARSA_PASSWORD}@postgres:5432/marsa
+    MARSA_OIDC_INTERNAL_URL: http://keycloak:8080/auth/realms/marsa
+    MARSA_OIDC_ISSUER: https://${PORTAL_HOST}/auth/realms/marsa
+    MARSA_PORTAL_ORIGIN: https://${PORTAL_HOST}
+    MARSA_APPS_ORIGIN: https://${APPS_HOST}
+    MARSA_FS_ROOT: /var/lib/marsa/objects
+  volumes:
+    - objects:/var/lib/marsa/objects
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  logging: &logging
+    driver: fluentd
+    options:
+      fluentd-address: 127.0.0.1:24224
+      fluentd-async: "true"
+      tag: marsa.{{.Name}}
+  depends_on:
+    postgres: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
+
+services:
+  gateway:
+    image: ${MARSA_REGISTRY:-ghcr.io/hazmi0a/marsa}/gateway:${MARSA_VERSION:-0.1.0}
+    restart: unless-stopped
+    ports: ["443:8443", "80:8080"]
+    environment:
+      PORTAL_HOST: ${PORTAL_HOST}
+      APPS_HOST: ${APPS_HOST}
+      UPLOAD_LIMIT: ${UPLOAD_LIMIT:-25m}
+      ADMIN_ALLOW: ${ADMIN_ALLOW:-127.0.0.1}
+    volumes:
+      - ./config/tls.conf:/etc/nginx/marsa/marsa-tls-listen.conf:ro
+      - ${TLS_CERT_DIR:-./tls}:/etc/nginx/tls:ro
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+    depends_on: [api, appserver, portal, keycloak]
+
+  portal:
+    image: ${MARSA_REGISTRY:-ghcr.io/hazmi0a/marsa}/portal:${MARSA_VERSION:-0.1.0}
+    restart: unless-stopped
+    environment:
+      MARSA_OIDC_ISSUER: https://${PORTAL_HOST}/auth/realms/marsa
+      MARSA_OIDC_PORTAL_CLIENT: marsa-portal
+      MARSA_PRODUCT_NAME: ${MARSA_PRODUCT_NAME:-Marsa}
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+  api:
+    <<: *platform
+    environment:
+      <<: *platform-env
+      MARSA_ROLE: api
+
+  appserver:
+    <<: *platform
+    environment:
+      <<: *platform-env
+      MARSA_ROLE: appserver
+
+  worker:
+    <<: *platform
+    command: ["python", "-m", "marsa.worker"]
+    healthcheck: { disable: true }
+
+  migrate:
+    <<: *platform
+    restart: "no"
+    command: ["python", "-m", "marsa.migrate"]
+    healthcheck: { disable: true }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION:-26.8}
+    restart: unless-stopped
+    command: ["start"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${POSTGRES_KEYCLOAK_PASSWORD}
+      KC_HOSTNAME: https://${PORTAL_HOST}/auth
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # Removed at the end of install (NFR-20); the break-glass admin lives in the client's vault.
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-bootstrap}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD}
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      POSTGRES_MARSA_PASSWORD: ${POSTGRES_MARSA_PASSWORD}
+      POSTGRES_KEYCLOAK_PASSWORD: ${POSTGRES_KEYCLOAK_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./config/postgres-init.sh:/docker-entrypoint-initdb.d/10-marsa.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 20
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+  # Log forwarder (HD-07): audit events and access logs to the client's SIEM over syslog/TLS; buffers to disk.
+  fluent-bit:
+    image: fluent/fluent-bit:4.2
+    restart: unless-stopped
+    ports: ["127.0.0.1:24224:24224"]
+    environment:
+      SIEM_HOST: ${SIEM_HOST:-}
+      SIEM_PORT: ${SIEM_PORT:-6514}
+    volumes:
+      - ./config/fluent-bit.yaml:/fluent-bit/etc/fluent-bit.yaml:ro
+      - fluentbit:/var/lib/fluent-bit
+    command: ["/fluent-bit/bin/fluent-bit", "-c", "/fluent-bit/etc/fluent-bit.yaml"]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  pgdata:
+  objects:
+  fluentbit:
