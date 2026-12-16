@@ -1,0 +1,25 @@
+{
+  "name": "marsa-portal",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Project Marsa portal front end (neutral default design). Built per client against one API contract (HD-05).",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "oidc-client-ts": "^3.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}
