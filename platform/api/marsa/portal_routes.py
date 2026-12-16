@@ -134,8 +134,15 @@ def app_out(app: dict, u: User, extra: bool = True) -> dict:
         "can_manage": core.can_manage(app, u),
     }
     if extra:
-        live = db.one("select * from versions where id=%s", (app["live_version"],)) if app["live_version"] else None
-        latest = db.one("select * from versions where app_id=%s order by number desc limit 1", (app["id"],))
+        # Read live and latest in one snapshot: the worker may publish between two separate reads,
+        # which showed a published latest version while live was still empty.
+        with db.conn() as c:
+            c.execute("set transaction isolation level repeatable read")
+            cur = c.execute("select live_version from apps where id=%s", (app["id"],)).fetchone()
+            live_id = cur["live_version"] if cur else None
+            live = c.execute("select * from versions where id=%s", (live_id,)).fetchone() if live_id else None
+            latest = c.execute("select * from versions where app_id=%s order by number desc limit 1",
+                               (app["id"],)).fetchone()
         out["live_version"] = _version_out(live)
         out["latest_version"] = _version_out(latest)
         out["open_requests"] = db.one("select count(*) n from access_requests where app_id=%s and state='open'",
