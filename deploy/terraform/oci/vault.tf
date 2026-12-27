@@ -22,7 +22,7 @@ resource "oci_kms_key" "main" {
 
 # Generated secrets: database admin password, ticket/cookie signing secret, Keycloak apps-client secret.
 resource "oci_vault_secret" "generated" {
-  for_each               = toset(["psql-admin-password", "marsa-secret", "oidc-apps-secret", "keycloak-db-password", "marsa-db-password"])
+  for_each               = toset(["psql-admin-password", "marsa-secret", "oidc-apps-secret", "keycloak-db-password", "marsa-db-password", "marsa-db-owner-password"])
   compartment_id         = var.compartment_ocid
   vault_id               = oci_kms_vault.main.id
   key_id                 = oci_kms_key.main.id

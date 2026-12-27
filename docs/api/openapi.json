@@ -1429,6 +1429,7 @@
      "apps domain"
     ],
     "summary": "Open App",
+    "description": "The fixed link: access check, privacy notice, then the shell, which asks for a ticket and frames the app.",
     "operationId": "open_app_a__app_id___get",
     "parameters": [
      {
@@ -1479,6 +1480,7 @@
      "apps domain"
     ],
     "summary": "Open App",
+    "description": "The fixed link: access check, privacy notice, then the shell, which asks for a ticket and frames the app.",
     "operationId": "open_app_a__app_id__get",
     "parameters": [
      {
@@ -1501,6 +1503,56 @@
       }
      }
     ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/a/{app_id}/_open": {
+   "post": {
+    "tags": [
+     "apps domain"
+    ],
+    "summary": "Open Ticket",
+    "description": "The shell asks for a ticket. `tab` keeps this browser tab's sessionStorage across reloads (HD-12, S-8);\nits data is read only together with the signed-in user's name.",
+    "operationId": "open_ticket_a__app_id___open_post",
+    "parameters": [
+     {
+      "name": "app_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "App Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_open_ticket_a__app_id___open_post"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -2088,11 +2140,6 @@
       "type": "string",
       "title": "Next",
       "default": ""
-     },
-     "from": {
-      "type": "string",
-      "title": "From",
-      "default": ""
      }
     },
     "type": "object",
@@ -2117,6 +2164,22 @@
      "meta"
     ],
     "title": "Body_create_app_api_v1_apps_post"
+   },
+   "Body_open_ticket_a__app_id___open_post": {
+    "properties": {
+     "tab": {
+      "type": "string",
+      "title": "Tab",
+      "default": ""
+     },
+     "next": {
+      "type": "string",
+      "title": "Next",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "Body_open_ticket_a__app_id___open_post"
    },
    "Body_upload_version_api_v1_apps__app_id__versions_post": {
     "properties": {

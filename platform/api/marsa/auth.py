@@ -14,6 +14,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -24,6 +25,8 @@ import jwt
 from fastapi import HTTPException, Request
 
 from .config import get_config
+
+log = logging.getLogger("marsa.auth")
 
 APPS_COOKIE = "marsa_apps_session"
 STATE_COOKIE = "marsa_apps_state"
@@ -106,6 +109,65 @@ def portal_user(request: Request) -> User:
     else:
         request.state.can_publish = True
     return u
+
+
+# ------------------------------------------------------------ accounts as they are now
+class DirectoryUnavailable(Exception):
+    """Keycloak could not be asked, and no recent answer is left."""
+
+
+# If Keycloak stops answering, its last answer about an account counts for this long, then access is refused.
+DIRECTORY_GRACE_S = 3600
+_accounts: dict[str, tuple[float, list[str] | None]] = {}
+_service: tuple[str, float] = ("", 0.0)
+
+
+def service_get(path: str, **params):
+    """GET from Keycloak's admin API as the marsa-apps service account (view-users)."""
+    global _service
+    cfg = get_config()
+    base = cfg.oidc_server_base
+    if _service[1] < time.time():
+        r = httpx.post(base + "/protocol/openid-connect/token", timeout=5, data={
+            "grant_type": "client_credentials", "client_id": cfg.apps_client, "client_secret": cfg.apps_client_secret})
+        r.raise_for_status()
+        t = r.json()
+        _service = (t["access_token"], time.time() + int(t.get("expires_in", 60)) - 20)
+    r = httpx.get(base.replace("/realms/", "/admin/realms/") + path, params=params, timeout=5,
+                  headers={"Authorization": f"Bearer {_service[0]}"})
+    if r.status_code == 401:
+        _service = ("", 0.0)
+    r.raise_for_status()
+    return r.json()
+
+
+def _read_account(username: str) -> list[str] | None:
+    found = [x for x in service_get("/users", username=username, exact="true")
+             if x["username"].lower() == username.lower()]
+    if not found or not found[0].get("enabled"):
+        return None
+    return sorted({g["name"] for g in service_get(f"/users/{found[0]['id']}/groups", max=1000)})
+
+
+def live_groups(username: str) -> list[str] | None:
+    """The account's groups in Keycloak now, or None if it is disabled or gone (FR-12).
+
+    Sessions and tickets last for hours, so the groups seen at sign-in are never used to decide access."""
+    key, now = username.lower(), time.time()
+    at, groups = _accounts.get(key, (0.0, None))
+    if now - at < get_config().access_recheck_s:
+        return groups
+    try:
+        groups = _read_account(username)
+    except Exception as e:
+        log.warning("Keycloak account check failed: %s", type(e).__name__)
+        if now - at < DIRECTORY_GRACE_S:
+            return groups
+        raise DirectoryUnavailable from e
+    if len(_accounts) > 10000:
+        _accounts.clear()
+    _accounts[key] = (now, groups)
+    return groups
 
 
 # --------------------------------------------------------------- signed cookies

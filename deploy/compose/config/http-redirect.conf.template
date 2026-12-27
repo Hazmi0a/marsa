@@ -1,0 +1,13 @@
+# Port 80 only sends browsers to HTTPS (NFR-06, 04 SC-22). Nothing of the platform is served without TLS.
+server {
+    listen 8081 default_server;
+    server_name _;
+    access_log off;
+    return 444;
+}
+server {
+    listen 8081;
+    server_name ${PORTAL_HOST} ${APPS_HOST};
+    access_log off;
+    return 308 https://$host$request_uri;
+}

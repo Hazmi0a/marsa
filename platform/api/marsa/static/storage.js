@@ -75,6 +75,11 @@
     diag.flushes++;
     return post("batch", { ops: ops }, keepalive).catch(function (e) {
       diag.errors.push("flush: " + JSON.stringify(e && (e.detail || e.message) || e));
+      if (e && e.detail === "read only") {
+        // The owner took write access away while the app was open: from now on this viewer only reads.
+        BOOT.canWrite = false; queue = queue.concat(ops).filter(function (o) { return o.area === "session"; });
+        return;
+      }
       if (!keepalive) { queue = ops.concat(queue); }
     });
   }
@@ -105,6 +110,12 @@
     post("renew", {}).catch(function () {});
   }
   ["pointerdown", "keydown"].forEach(function (t) { addEventListener(t, maybeRenew, { capture: true, passive: true }); });
+
+  /* ---------- printing ---------- */
+  // The app runs in a frame of the platform page: print the whole app, not the visible part of the frame.
+  addEventListener("keydown", function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && String(e.key).toLowerCase() === "p") { e.preventDefault(); window.print(); }
+  });
 
   /* ---------- Storage-compatible objects ---------- */
   function asString(v) { return v === null || v === undefined ? null : (typeof v === "string" ? v : JSON.stringify(v)); }

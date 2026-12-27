@@ -16,4 +16,9 @@ A real install does not import test users. It creates the `marsa` realm with:
 | MFA | From the client's SSO; else a required OTP / WebAuthn flow for `marsa-admin` (HD-08) |
 | Install accounts | Bootstrap admin removed after install; one break-glass admin in the vault (NFR-20) |
 
+The `marsa-apps` service account is required, not optional: the platform reads each viewer's groups and
+account status through it. If Keycloak cannot be asked for an hour, apps stop opening. Groups that come from
+Entra ID through OIDC or SAML change in Keycloak only when the person signs in again, so keep the Keycloak
+session short, or use LDAP federation, where a removal must take effect at once.
+
 The Terraform / Ansible scripts and the install checklist apply these settings.

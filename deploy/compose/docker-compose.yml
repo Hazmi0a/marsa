@@ -11,9 +11,21 @@ name: marsa
 x-platform: &platform
   image: ${MARSA_REGISTRY:-ghcr.io/hazmi0a/marsa}/platform:${MARSA_VERSION:-0.1.0}
   restart: unless-stopped
-  env_file: .env
+  # Every setting is listed: passing the whole .env file would hand each container the database owner's password.
   environment: &platform-env
     MARSA_DATABASE_URL: postgresql://marsa:${POSTGRES_MARSA_PASSWORD}@postgres:5432/marsa
+    MARSA_MIGRATE_ON_START: "0"   # the migrate service does it, as the owner of the tables
+    MARSA_SECRET: ${MARSA_SECRET}
+    MARSA_OIDC_APPS_SECRET: ${MARSA_OIDC_APPS_SECRET}
+    MARSA_PUBLISH_ROLE: ${MARSA_PUBLISH_ROLE:-}
+    MARSA_ACCESS_RECHECK_SECONDS: ${MARSA_ACCESS_RECHECK_SECONDS:-120}
+    MARSA_STORAGE: ${MARSA_STORAGE:-s3}
+    MARSA_S3_ENDPOINT: ${MARSA_S3_ENDPOINT:-}
+    MARSA_S3_REGION: ${MARSA_S3_REGION:-me-jeddah-1}
+    MARSA_BUCKET_QUARANTINE: ${MARSA_BUCKET_QUARANTINE:-marsa-quarantine}
+    MARSA_BUCKET_PUBLISHED: ${MARSA_BUCKET_PUBLISHED:-marsa-published}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
     MARSA_OIDC_INTERNAL_URL: http://keycloak:8080/auth/realms/marsa
     MARSA_OIDC_ISSUER: https://${PORTAL_HOST}/auth/realms/marsa
     MARSA_PORTAL_ORIGIN: https://${PORTAL_HOST}
@@ -39,7 +51,7 @@ services:
   gateway:
     image: ${MARSA_REGISTRY:-ghcr.io/hazmi0a/marsa}/gateway:${MARSA_VERSION:-0.1.0}
     restart: unless-stopped
-    ports: ["443:8443", "80:8080"]
+    ports: ["443:8443", "80:8081"]  # 80 only redirects to HTTPS
     environment:
       PORTAL_HOST: ${PORTAL_HOST}
       APPS_HOST: ${APPS_HOST}
@@ -47,6 +59,7 @@ services:
       ADMIN_ALLOW: ${ADMIN_ALLOW:-127.0.0.1}
     volumes:
       - ./config/tls.conf:/etc/nginx/marsa/marsa-tls-listen.conf:ro
+      - ./config/http-redirect.conf.template:/etc/nginx/templates/http-redirect.conf.template:ro
       - ${TLS_CERT_DIR:-./tls}:/etc/nginx/tls:ro
     security_opt: [no-new-privileges:true]
     logging: *logging
@@ -83,6 +96,9 @@ services:
     <<: *platform
     restart: "no"
     command: ["python", "-m", "marsa.migrate"]
+    environment:
+      MARSA_MIGRATE_DATABASE_URL: postgresql://marsa_owner:${POSTGRES_MARSA_OWNER_PASSWORD}@postgres:5432/marsa
+      MARSA_APP_DB_ROLE: marsa
     healthcheck: { disable: true }
     depends_on:
       postgres: { condition: service_healthy }
@@ -115,6 +131,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      POSTGRES_MARSA_OWNER_PASSWORD: ${POSTGRES_MARSA_OWNER_PASSWORD}
       POSTGRES_MARSA_PASSWORD: ${POSTGRES_MARSA_PASSWORD}
       POSTGRES_KEYCLOAK_PASSWORD: ${POSTGRES_KEYCLOAK_PASSWORD}
     volumes:

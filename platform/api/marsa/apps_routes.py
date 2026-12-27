@@ -3,16 +3,22 @@
 Every response that carries app content is served under the enforced sandbox
 header (no allow-same-origin), so each app has an opaque origin. Its requests
 carry no cookies: the access ticket in the URL path is the only credential.
+
+The app runs in a frame of a small platform page (the shell). connect-src stops
+an app calling other servers, but not sending the page itself to an outside
+address with data in it; the shell's frame-src does (NFR-02, 04 T-02).
 """
 from __future__ import annotations
 
 import html
 import json
-import time
+import re
+import secrets
 from importlib import resources
 from urllib.parse import quote
 
 from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import audit, auth, core, db, settings, tickets
@@ -20,6 +26,7 @@ from .config import get_config
 
 router = APIRouter()
 STORAGE_JS = resources.files("marsa.static").joinpath("storage.js").read_text()
+SHELL_HTML = resources.files("marsa.static").joinpath("shell.html").read_text()
 
 SANDBOX = ("sandbox allow-scripts allow-forms allow-downloads allow-modals "
            "allow-top-navigation-to-custom-protocols")
@@ -56,8 +63,16 @@ def csp_for(app_id: str) -> str:
         "frame-src 'none'",
         "worker-src blob:",
         "base-uri 'none'",
-        "frame-ancestors 'none'",
+        f"frame-ancestors {cfg.apps_origin}",  # only the shell
     ])
+
+
+def shell_csp(app_id: str, nonce: str) -> str:
+    """The shell's frame may show this app's own pages and nothing else, whatever the app's code tries."""
+    me = f"{get_config().apps_origin}/a/{app_id}/"
+    return "; ".join(["default-src 'none'", f"script-src 'nonce-{nonce}'", f"style-src 'nonce-{nonce}'",
+                      f"connect-src {me}", f"frame-src {me} blob: mailto:", "form-action 'none'", "base-uri 'none'",
+                      "frame-ancestors 'none'"])
 
 
 # --------------------------------------------------------------------- pages
@@ -118,20 +133,24 @@ def _ip(request: Request) -> str:
 
 
 # --------------------------------------------------------------------- open (S2)
-@router.get("/a/{app_id}")
-@router.get("/a/{app_id}/")
-def open_app(app_id: str, request: Request, next: str = ""):
-    from_ticket = request.query_params.get("from", "")
+def _refusal(app_id: str, request: Request) -> Response | tuple[auth.User, dict]:
+    """The access check (S2). Returns the page to show instead of the app, or (user, app) if the app may open."""
     app = core.get_app(app_id) if core.ID_OK(app_id) else None
     if not app or app["status"] == "deleted":
         return page("Not found", "<h1>App not found</h1><p>This link does not lead to an app. It may have been deleted.</p>", 404)
     user = auth.apps_user(request)
     if not user:
-        here = f"/a/{app_id}/" + (f"?next={quote(next)}" if next else "")
-        if from_ticket:
-            here += ("&" if "?" in here else "?") + f"from={quote(from_ticket)}"
+        nxt = request.query_params.get("next", "")
+        here = f"/a/{app_id}/" + (f"?next={quote(nxt)}" if nxt else "")
         return RedirectResponse(f"/_sso/login?next={quote(here)}", 302)
     ip = _ip(request)
+    try:
+        in_groups = auth.live_groups(user.username)
+    except auth.DirectoryUnavailable:
+        return page("Try again", "<h1>Access cannot be checked right now</h1><p>Please try again in a few minutes.</p>", 503)
+    if in_groups is None:
+        audit.record(user.username, "app.open", app_id=app_id, result="refused_account", roles=user.roles, source=ip)
+        return page("No access", "<h1>Your account is not active</h1><p>Please contact your IT team.</p>", 403)
     if app["status"] == "takendown":
         audit.record(user.username, "app.open", app_id=app_id, result="refused_takendown", roles=user.roles, source=ip)
         return page("Not available", f"<h1>{html.escape(app['title'])}</h1><p>This app has been taken down by a "
@@ -140,8 +159,7 @@ def open_app(app_id: str, request: Request, next: str = ""):
         audit.record(user.username, "app.open", app_id=app_id, result="refused_expired", roles=user.roles, source=ip)
         return page("Expired", f"<h1>{html.escape(app['title'])}</h1><p>This app expired on "
                     f"{app['expires_at']:%d %B %Y}. Ask the owner to extend it.</p>{_owner_line(app)}", 410)
-    groups = core.view_match(app, user.username, user.groups)
-    if groups is None:
+    if core.view_match(app, user.username, in_groups) is None:
         audit.record(user.username, "app.open", app_id=app_id, result="refused_not_listed", roles=user.roles, source=ip)
         req = db.one("select state from access_requests where app_id=%s and username=%s", (app_id, user.username))
         if req and req["state"] == "open":
@@ -151,35 +169,58 @@ def open_app(app_id: str, request: Request, next: str = ""):
                       f"<button>Request access</button></form>")
         return page("No access", f"<h1>{html.escape(app['title'])}</h1><p>You are not on this app's viewer list.</p>"
                     f"{action}{_owner_line(app)}", 403)
+    user.groups = in_groups
     if not app["live_version"]:
-        msg = "The first version is waiting for the scan or the data owner's review." if core.is_owner(app, user.username, user.groups) \
+        msg = "The first version is waiting for the scan or the data owner's review." if core.is_owner(app, user.username, in_groups) \
             else "This app is not published yet."
         return page("Not published", f"<h1>{html.escape(app['title'])}</h1><p>{msg}</p>{_owner_line(app)}", 409)
     s = settings.all_settings()
     acked = db.one("select 1 from notice_acks where app_id=%s and username=%s and notice_version=%s",
                    (app_id, user.username, int(s["notice_version"])))
     if not acked:
-        return _notice(app, s, next, from_ticket)
-    # Same tab after a reload with an expired ticket: keep its sessionStorage (S-8).
-    tab = None
-    if from_ticket:
-        old = tickets.decode(from_ticket, app_id, allow_expired=True)
-        if old and old.user == user.username and old.max > time.time():
-            tab = old.tab
+        return _notice(app, s, request.query_params.get("next", ""))
+    return user, app
+
+
+@router.get("/a/{app_id}")
+@router.get("/a/{app_id}/")
+def open_app(app_id: str, request: Request, next: str = ""):
+    """The fixed link: access check, privacy notice, then the shell, which asks for a ticket and frames the app."""
+    got = _refusal(app_id, request)
+    if isinstance(got, Response):
+        return got
+    _, app = got
+    nonce = secrets.token_urlsafe(16)
+    boot = json.dumps({"app": app_id, "next": next}).replace("<", "\\u003c")
+    parts = {"TITLE": html.escape(app["title"]), "NONCE": nonce, "SANDBOX": SANDBOX.split(" ", 1)[1], "BOOT": boot}
+    doc = re.sub(r"__(TITLE|NONCE|SANDBOX|BOOT)__", lambda m: parts[m.group(1)], SHELL_HTML)  # one pass
+    return HTMLResponse(doc, headers={**PAGE_HEADERS, "Content-Security-Policy": shell_csp(app_id, nonce)})
+
+
+_TAB = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
+
+
+@router.post("/a/{app_id}/_open")
+def open_ticket(app_id: str, request: Request, tab: str = Form(""), next: str = Form("")):
+    """The shell asks for a ticket. `tab` keeps this browser tab's sessionStorage across reloads (HD-12, S-8);
+    its data is read only together with the signed-in user's name."""
+    same_origin_post(request)
+    got = _refusal(app_id, request)
+    if isinstance(got, Response):
+        return JSONResponse({"reload": True}, 409, headers=PAGE_HEADERS)
+    user, app = got
     write = core.can_write(app, user.username, user.groups)
     idle_s, max_s = _limits()
-    t = tickets.issue(app_id, user.username, write, groups, idle_s, max_s, tab=tab)
+    tab = tab if _TAB.match(tab) else tickets.new_tab_id()
+    t = tickets.issue(app_id, user.username, write, idle_s, max_s, tab=tab)
     sub = next.lstrip("/") if next and ".." not in next and "//" not in next else ""
     audit.record(user.username, "app.open", app_id=app_id, version_id=app["live_version"], roles=user.roles,
-                 source=ip, detail={"write": write})
-    r = RedirectResponse(f"/a/{app_id}/t/{t}/{quote(sub)}", 302)
-    r.headers.update({"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
-    return r
+                 source=_ip(request), detail={"write": write})
+    return JSONResponse({"src": f"/a/{app_id}/t/{t}/{quote(sub)}", "tab": tab}, headers=PAGE_HEADERS)
 
 
-def _notice(app: dict, s: dict, nxt: str, from_ticket: str) -> HTMLResponse:
-    hidden = f"<input type='hidden' name='next' value='{html.escape(nxt)}'>" \
-             f"<input type='hidden' name='from' value='{html.escape(from_ticket)}'>"
+def _notice(app: dict, s: dict, nxt: str) -> HTMLResponse:
+    hidden = f"<input type='hidden' name='next' value='{html.escape(nxt)}'>"
     body = (f"<h1>{html.escape(app['title'])}</h1>"
             f"<p><span class='tag'>Classification: {html.escape(app['classification'])}</span></p>"
             f"<p>{html.escape(s['notice_en'])}</p><p class='ar' lang='ar'>{html.escape(s['notice_ar'])}</p>"
@@ -190,7 +231,7 @@ def _notice(app: dict, s: dict, nxt: str, from_ticket: str) -> HTMLResponse:
 
 
 @router.post("/a/{app_id}/ack")
-def ack_notice(app_id: str, request: Request, next: str = Form(""), from_: str = Form("", alias="from")):
+def ack_notice(app_id: str, request: Request, next: str = Form("")):
     same_origin_post(request)
     user = auth.apps_user(request)
     if not user or not core.ID_OK(app_id):
@@ -199,10 +240,7 @@ def ack_notice(app_id: str, request: Request, next: str = Form(""), from_: str =
     db.execute("insert into notice_acks(app_id, username, notice_version) values (%s,%s,%s) on conflict do nothing",
                (app_id, user.username, v))
     audit.record(user.username, "app.notice_ack", app_id=app_id, roles=user.roles, detail={"notice_version": v})
-    q = [f"next={quote(next)}"] if next else []
-    if from_:
-        q.append(f"from={quote(from_)}")
-    return RedirectResponse(f"/a/{app_id}/" + ("?" + "&".join(q) if q else ""), 303)
+    return RedirectResponse(f"/a/{app_id}/" + (f"?next={quote(next)}" if next else ""), 303)
 
 
 @router.post("/a/{app_id}/request-access")
@@ -222,19 +260,28 @@ def request_access(app_id: str, request: Request):
 
 
 # --------------------------------------------------------- ticket checks
-def check(app_id: str, ticket: str) -> tuple[tickets.Ticket, dict]:
-    """Every store call: ticket valid, app live, viewer still allowed (no cache, S-6)."""
+def check(app_id: str, ticket: str) -> tuple[tickets.Ticket, dict, bool]:
+    """Every store call: ticket valid, app live, viewer still allowed (no gateway cache, S-6).
+    Returns (ticket, app, may write now)."""
     t = tickets.verify(ticket, app_id)
     app = core.get_app(app_id) if t else None
-    if not t or not app or not still_allowed(app, t):
+    groups = still_allowed(app, t) if t and app else None
+    if groups is None:
         raise HTTPException(401, "ticket invalid or expired", headers=CORS)
-    return t, app
+    return t, app, core.can_write(app, t.user, groups)
 
 
-def still_allowed(app: dict, t: tickets.Ticket) -> bool:
+def still_allowed(app: dict, t: tickets.Ticket) -> list[str] | None:
+    """The viewer's groups now if they may still open the app, else None."""
     if app["status"] != "active" or core.is_expired(app) or not app["live_version"]:
-        return False
-    return core.view_match(app, t.user, t.groups) is not None
+        return None
+    try:
+        groups = auth.live_groups(t.user)
+    except auth.DirectoryUnavailable:
+        return None
+    if groups is None or core.view_match(app, t.user, groups) is None:
+        return None
+    return groups
 
 
 @router.get("/internal/auth")
@@ -243,7 +290,7 @@ def internal_auth(request: Request):
     app_id = request.headers.get("x-marsa-app", "")
     t = tickets.verify(request.headers.get("x-marsa-ticket", ""), app_id)
     app = core.get_app(app_id) if t else None
-    if not t or not app or not still_allowed(app, t):
+    if not t or not app or still_allowed(app, t) is None:
         return Response(status_code=401)
     return Response(status_code=200, headers={"X-Marsa-CSP": csp_for(app_id), "X-Marsa-Version": app["live_version"]})
 
@@ -271,10 +318,10 @@ def preflight(app_id: str, ticket: str, rest: str):
 
 @router.get("/a/{app_id}/t/{ticket}/_marsa/storage.js")
 def storage_js(app_id: str, ticket: str):
-    t, app = check(app_id, ticket)
+    t, app, may_write = check(app_id, ticket)
     idle_s, _ = _limits()
     boot = {
-        "app": app_id, "user": t.user, "canWrite": t.write, "scope": app["scope"], "ticket": ticket,
+        "app": app_id, "user": t.user, "canWrite": may_write, "scope": app["scope"], "ticket": ticket,
         "appBase": f"{get_config().apps_origin}/a/{app_id}/",
         "quotaBytes": int(settings.get("store_quota_mb")) * 1024 * 1024,
         "renewAfterMs": max(idle_s * 1000 // 3, 1000),
@@ -301,13 +348,19 @@ def _as_json(v):
 
 @router.post("/a/{app_id}/t/{ticket}/_marsa/api/batch")
 async def batch(app_id: str, ticket: str, request: Request):
-    t, app = check(app_id, ticket)
-    ops = (await _body(request)).get("ops", [])
+    await run_in_threadpool(check, app_id, ticket)  # before reading the body
+    body = await _body(request)
+    return await run_in_threadpool(_batch, app_id, ticket, body)
+
+
+def _batch(app_id: str, ticket: str, body: dict):
+    t, app, may_write = check(app_id, ticket)
+    ops = body.get("ops", [])
     if not isinstance(ops, list) or len(ops) > 5000:
         raise HTTPException(400, "bad ops", headers=CORS)
     local_ops = [o for o in ops if isinstance(o, dict) and o.get("area") != "session"]
     session_ops = [o for o in ops if isinstance(o, dict) and o.get("area") == "session"]
-    if local_ops and not t.write:
+    if local_ops and not may_write:
         audit.record(t.user, "data.write", app_id=app_id, result="refused_read_only")
         raise HTTPException(403, "read only", headers=CORS)
     scope = _scope(app, t.user)
@@ -349,14 +402,14 @@ async def batch(app_id: str, ticket: str, request: Request):
 
 @router.post("/a/{app_id}/t/{ticket}/_marsa/api/renew")
 def renew(app_id: str, ticket: str):
-    t, _ = check(app_id, ticket)
+    t, _, _ = check(app_id, ticket)
     idle_s, _ = _limits()
     return JSONResponse({"ok": True}, headers={**CORS, "X-Marsa-Ticket": tickets.renew(t, idle_s)})
 
 
 @router.post("/a/{app_id}/t/{ticket}/_marsa/api/log")
 async def log_event(app_id: str, ticket: str, request: Request):
-    t, _ = check(app_id, ticket)
+    t, _, _ = await run_in_threadpool(check, app_id, ticket)
     ev = str((await _body(request)).get("event", ""))[:40]
     if ev == "write_refused":
         audit.record(t.user, "data.write", app_id=app_id, result="refused_read_only")
@@ -365,5 +418,5 @@ async def log_event(app_id: str, ticket: str, request: Request):
 
 @router.get("/a/{app_id}/t/{ticket}/_marsa/api/items")
 def items(app_id: str, ticket: str):
-    t, app = check(app_id, ticket)
+    t, app, _ = check(app_id, ticket)
     return JSONResponse(load_data(app, t.user), headers=CORS)
