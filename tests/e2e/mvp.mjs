@@ -181,7 +181,7 @@ try {
     check('S2-07', 'sessionStorage survives a reload in the same tab (S-8, contracts app fix)', (await txt(f, '#unlocked')) === 'unlocked=yes');
     // Expired ticket: reload goes back through the access check and keeps the same tab.
     const tab = await f.evaluate(() => JSON.parse(atob(location.pathname.split('/t/')[1].split('.')[0].replace(/-/g, '+').replace(/_/g, '/'))).tab);
-    const expTicket = await af.evaluate(async ([a, t]) => (await (await fetch(`/api/_test/expired-ticket?app_id=${a}&user=alice&tab=${t}`)).json()).ticket, [appId, tab]);
+    const expTicket = await ap.evaluate(async ([a, t]) => (await (await fetch(`/api/_test/expired-ticket?app_id=${a}&user=alice&tab=${t}`)).json()).ticket, [appId, tab]);
     await p.goto(`${APPS}/a/${appId}/t/${expTicket}/`); f = await appFrame(p); await sleep(800);
     check('S2-08', 'Expired ticket: back through the access check, no sign-in, same tab kept (S-2, S-8)',
       (await txt(f, '#unlocked')) === 'unlocked=yes' && !f.url().includes(expTicket), f.url().replace(/\/t\/[^/]+\//, '/t/***/'));
