@@ -1,0 +1,270 @@
+{
+  "realm": "marsa",
+  "enabled": true,
+  "displayName": "Project Marsa (development)",
+  "sslRequired": "external",
+  "bruteForceProtected": true,
+  "loginWithEmailAllowed": true,
+  "ssoSessionIdleTimeout": 900,
+  "ssoSessionMaxLifespan": 36000,
+  "accessTokenLifespan": 300,
+  "roles": {
+    "realm": [
+      {
+        "name": "marsa-admin",
+        "description": "Project Marsa role"
+      },
+      {
+        "name": "marsa-auditor",
+        "description": "Project Marsa role"
+      },
+      {
+        "name": "marsa-data-owner",
+        "description": "Project Marsa role"
+      },
+      {
+        "name": "marsa-power-user",
+        "description": "Project Marsa role"
+      }
+    ]
+  },
+  "groups": [
+    {
+      "name": "platform-admins",
+      "realmRoles": [
+        "marsa-admin"
+      ]
+    },
+    {
+      "name": "auditors",
+      "realmRoles": [
+        "marsa-auditor"
+      ]
+    },
+    {
+      "name": "data-owners",
+      "realmRoles": [
+        "marsa-data-owner"
+      ]
+    },
+    {
+      "name": "power-users",
+      "realmRoles": [
+        "marsa-power-user"
+      ]
+    },
+    {
+      "name": "finance-team"
+    },
+    {
+      "name": "hr-team"
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "marsa-portal",
+      "name": "Marsa portal",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": [
+        "${MARSA_PORTAL_ORIGIN}/*"
+      ],
+      "webOrigins": [
+        "${MARSA_PORTAL_ORIGIN}"
+      ],
+      "rootUrl": "${MARSA_PORTAL_ORIGIN}",
+      "baseUrl": "${MARSA_PORTAL_ORIGIN}/",
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${MARSA_PORTAL_ORIGIN}/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "marsa-apps",
+      "name": "Marsa apps domain",
+      "publicClient": false,
+      "secret": "${MARSA_OIDC_APPS_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "redirectUris": [
+        "${MARSA_APPS_ORIGIN}/_sso/callback"
+      ],
+      "webOrigins": [
+        "-"
+      ],
+      "rootUrl": "${MARSA_APPS_ORIGIN}",
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@example.sa",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Owner",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MARSA_DEV_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/finance-team"
+      ]
+    },
+    {
+      "username": "carol",
+      "enabled": true,
+      "email": "carol@example.sa",
+      "emailVerified": true,
+      "firstName": "Carol",
+      "lastName": "Editor",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MARSA_DEV_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/finance-team"
+      ]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@example.sa",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Viewer",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MARSA_DEV_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/hr-team"
+      ]
+    },
+    {
+      "username": "dave",
+      "enabled": true,
+      "email": "dave@example.sa",
+      "emailVerified": true,
+      "firstName": "Dave",
+      "lastName": "Outsider",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MARSA_DEV_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": []
+    },
+    {
+      "username": "dana",
+      "enabled": true,
+      "email": "dana@example.sa",
+      "emailVerified": true,
+      "firstName": "Dana",
+      "lastName": "DataOwner",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MARSA_DEV_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/data-owners"
+      ]
+    },
+    {
+      "username": "adam",
+      "enabled": true,
+      "email": "adam@example.sa",
+      "emailVerified": true,
+      "firstName": "Adam",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MARSA_DEV_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/platform-admins"
+      ]
+    },
+    {
+      "username": "audrey",
+      "enabled": true,
+      "email": "audrey@example.sa",
+      "emailVerified": true,
+      "firstName": "Audrey",
+      "lastName": "Auditor",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${MARSA_DEV_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/auditors"
+      ]
+    },
+    {
+      "username": "service-account-marsa-apps",
+      "enabled": true,
+      "serviceAccountClientId": "marsa-apps",
+      "clientRoles": {
+        "realm-management": [
+          "view-users",
+          "query-users",
+          "query-groups"
+        ]
+      }
+    }
+  ]
+}

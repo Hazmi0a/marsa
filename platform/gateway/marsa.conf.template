@@ -1,0 +1,157 @@
+# Project Marsa gateway (Nginx). The only component browsers reach (03 Components).
+# Rendered with envsubst (the official nginx image does this for /etc/nginx/templates/*.template):
+#   ${LISTEN} ${PORTAL_HOST} ${APPS_HOST} ${API_UPSTREAM} ${APPSERVER_UPSTREAM} ${PORTAL_UPSTREAM}
+#   ${KEYCLOAK_UPSTREAM} ${CACHE_DIR} ${UPLOAD_LIMIT} ${ADMIN_ALLOW}
+# TLS: terminated here in Compose (drop a marsa-tls-*.conf into /etc/nginx/marsa/), at the OCI load balancer on OKE.
+
+# ------------------------------------------------------------------ logging
+# Never write tickets to logs (HD-03, S-5): mask the ticket segment, drop query strings.
+map $uri $marsa_masked_path {
+    "~^(?<pre>/a/[^/]+/t/)[^/]+(?<post>.*)$" "${pre}***${post}";
+    default $uri;
+}
+log_format marsa escape=json '{"type":"marsa.gateway","time":"$time_iso8601","host":"$host",'
+    '"method":"$request_method","path":"$marsa_masked_path","status":$status,"bytes":$body_bytes_sent,'
+    '"ms":$request_time,"addr":"$remote_addr","dest":"$http_sec_fetch_dest"}';
+access_log /dev/stdout marsa;
+server_tokens off;
+
+# The raw (still URL-encoded) file path after the ticket, passed to the app server as-is.
+map $request_uri $marsa_raw_path {
+    "~^/a/[^/]+/t/[^/]+/(?<p>[^?#]*)" $p;
+    default "";
+}
+
+# A document load with a bad or expired ticket goes back through the access check; anything else gets 401.
+map "$http_sec_fetch_dest:$http_accept" $marsa_is_doc {
+    "~^document:"      1;
+    "~^:.*text/html"   1;
+    default            0;
+}
+
+proxy_cache_path ${CACHE_DIR}/auth levels=1 keys_zone=marsa_auth:2m max_size=20m inactive=2m;
+proxy_cache_path ${CACHE_DIR}/files levels=1:2 keys_zone=marsa_files:20m max_size=2g inactive=7d;
+
+upstream marsa_api       { server ${API_UPSTREAM}; keepalive 16; }
+upstream marsa_appserver { server ${APPSERVER_UPSTREAM}; keepalive 16; }
+upstream marsa_portal    { server ${PORTAL_UPSTREAM}; }
+upstream marsa_keycloak  { server ${KEYCLOAK_UPSTREAM}; }
+
+proxy_http_version 1.1;
+proxy_set_header Connection "";
+
+# ----------------------------------------------------------------- apps domain
+server {
+    listen ${LISTEN};
+    include /etc/nginx/marsa/marsa-tls-*.conf;
+    server_name ${APPS_HOST};
+    client_max_body_size 8m;
+
+    # Storage script and store API: the API checks the ticket itself on every call (no cache, S-6).
+    location ~ ^/a/[a-z0-9]+/t/[^/]+/_marsa/ {
+        proxy_pass http://marsa_api;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # App files behind the ticket (HD-03), under the enforced sandbox and the app CSP (HD-02, HD-16, HD-17).
+    location ~ ^/a/(?<app>[a-z0-9]+)/t/(?<ticket>[^/]+)/(?<path>.*)$ {
+        limit_except GET HEAD { deny all; }
+        auth_request /_marsa_auth;
+        auth_request_set $marsa_csp $upstream_http_x_marsa_csp;
+        auth_request_set $marsa_version $upstream_http_x_marsa_version;
+        error_page 401 403 = @marsa_reopen;
+
+        proxy_pass http://marsa_appserver/internal/files/$app/$marsa_version/$marsa_raw_path;
+        proxy_cache marsa_files;
+        proxy_cache_key "$app|$marsa_version|$marsa_raw_path";
+        proxy_cache_valid 200 7d;
+        proxy_cache_valid 404 1m;
+        proxy_hide_header Cache-Control;
+
+        add_header Content-Security-Policy $marsa_csp always;
+        add_header Referrer-Policy no-referrer always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Cross-Origin-Opener-Policy same-origin always;
+        add_header Cross-Origin-Resource-Policy cross-origin always;
+        add_header Cache-Control "private, no-cache" always;
+        # Opaque-origin pages fetch even their own files cross-origin (S-1). The ticket in the URL is the
+        # credential, so a wildcard without credentials grants no access.
+        add_header Access-Control-Allow-Origin * always;
+    }
+
+    location @marsa_reopen {
+        if ($marsa_is_doc = 1) {
+            return 302 /a/$app/?next=/$path&from=$ticket;
+        }
+        return 401;
+    }
+
+    location = /_marsa_auth {
+        internal;
+        proxy_pass http://marsa_api/internal/auth;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Marsa-App $app;
+        proxy_set_header X-Marsa-Ticket $ticket;
+        # Short cache so each file in a page does not hit the API; a removed viewer can load files for up to 30 s (S-6).
+        proxy_cache marsa_auth;
+        proxy_cache_key "$app|$ticket";
+        proxy_cache_valid 200 30s;
+        proxy_cache_valid 401 0s;
+    }
+
+    # Open an app (access check, privacy notice, ticket), request access, and the apps-domain sign-in.
+    location ~ ^/(a/[a-z0-9]+/?$|a/[a-z0-9]+/(ack|request-access)$|_sso/) {
+        proxy_pass http://marsa_api;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        add_header Referrer-Policy no-referrer always;
+    }
+
+    location = /healthz { access_log off; return 200 "ok\n"; }
+    location / { return 404; }
+}
+
+# --------------------------------------------------------------- portal domain
+server {
+    listen ${LISTEN};
+    include /etc/nginx/marsa/marsa-tls-*.conf;
+    server_name ${PORTAL_HOST};
+    client_max_body_size ${UPLOAD_LIMIT};
+
+    location /api/ {
+        proxy_pass http://marsa_api;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_request_buffering off;
+        add_header Cache-Control no-store always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy no-referrer always;
+    }
+
+    # Keycloak, under /auth on the portal domain. The admin console is reachable only from ADMIN_ALLOW.
+    location /auth/admin/ {
+        allow ${ADMIN_ALLOW};
+        deny all;
+        proxy_pass http://marsa_keycloak;
+        include /etc/nginx/marsa/keycloak-proxy.conf;
+    }
+    location /auth/ {
+        proxy_pass http://marsa_keycloak;
+        include /etc/nginx/marsa/keycloak-proxy.conf;
+    }
+
+    location / {
+        proxy_pass http://marsa_portal;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+        add_header X-Frame-Options DENY always;
+    }
+
+    location = /healthz { access_log off; return 200 "ok\n"; }
+}

@@ -1,0 +1,5 @@
+{
+  "issuer": "http://portal.localhost:8080/auth/realms/marsa",
+  "clientId": "marsa-portal",
+  "productName": "Marsa"
+}

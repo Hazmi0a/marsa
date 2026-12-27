@@ -1,0 +1,31 @@
+# Log forwarder (HD-07). Containers log to Docker's fluentd driver; audit events are JSON lines
+# with "type":"marsa.audit". Everything goes to the SIEM over syslog/TLS, buffered on disk.
+service:
+  flush: 2
+  storage.path: /var/lib/fluent-bit/buffer
+  storage.sync: normal
+pipeline:
+  inputs:
+    - name: forward
+      listen: 0.0.0.0
+      port: 24224
+      storage.type: filesystem
+  filters:
+    - name: parser
+      match: "*"
+      key_name: log
+      parser: json
+      reserve_data: true
+  outputs:
+    - name: syslog
+      match: "*"
+      host: ${SIEM_HOST}
+      port: ${SIEM_PORT}
+      mode: tls
+      tls: on
+      tls.verify: on
+      syslog_format: rfc5424
+      syslog_message_key: log
+      syslog_appname_key: container_name
+      storage.total_limit_size: 5G
+      retry_limit: no_limits

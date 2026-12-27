@@ -1,0 +1,15 @@
+# Development override: imports the dev realm with test users (never in a real install).
+#   docker compose -f docker-compose.yml -f compose.dev.yml up
+services:
+  keycloak:
+    command: ["start-dev", "--import-realm"]
+    environment:
+      MARSA_PORTAL_ORIGIN: https://${PORTAL_HOST}
+      MARSA_APPS_ORIGIN: https://${APPS_HOST}
+      MARSA_DEV_PASSWORD: ${MARSA_DEV_PASSWORD:-Marsa-dev-2026}
+      MARSA_OIDC_APPS_SECRET: ${MARSA_OIDC_APPS_SECRET}
+    volumes:
+      - ../../platform/keycloak/realm-dev.json:/opt/keycloak/data/import/realm-dev.json:ro
+  api:
+    environment:
+      MARSA_TEST_HOOKS: "0"
