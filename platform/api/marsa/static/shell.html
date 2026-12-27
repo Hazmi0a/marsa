@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<style nonce="__NONCE__">
+html,body{margin:0;height:100%;background:#fff}
+iframe{display:block;border:0;width:100%;height:100vh;height:100dvh}
+p{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:4rem auto;max-width:32rem;padding:0 1rem;color:#1d2433}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<iframe id="app" title="__TITLE__" sandbox="__SANDBOX__" allow="fullscreen *; clipboard-write *"></iframe>
+<p id="msg" hidden>The app could not be opened. Please reload the page.</p>
+<script nonce="__NONCE__">
+(function () {
+  "use strict";
+  var BOOT = __BOOT__;
+  var frame = document.getElementById("app"), msg = document.getElementById("msg");
+  var KEY = "marsa-tab:" + BOOT.app, opened = [];
+  function keep(v) { try { if (v) sessionStorage.setItem(KEY, v); return sessionStorage.getItem(KEY) || ""; } catch (e) { return ""; } }
+  function fail() { frame.hidden = true; msg.hidden = false; }
+  function open(next) {
+    // Three opens in ten seconds means something is wrong: stop instead of looping.
+    var now = Date.now(); opened = opened.filter(function (t) { return now - t < 10000; });
+    if (opened.push(now) > 3) return fail();
+    fetch("/a/" + BOOT.app + "/_open", { method: "POST", credentials: "same-origin", body: new URLSearchParams({ tab: keep(), next: next }) })
+      .then(function (r) {
+        if (r.status === 409) { location.reload(); return; }  // signed out or no longer allowed: the page says why
+        if (!r.ok) throw r.status;
+        return r.json().then(function (j) { keep(j.tab); frame.src = j.src; });
+      }).catch(fail);
+  }
+  frame.addEventListener("load", function () { frame.focus(); });
+  // The gateway answers a page load with an expired ticket with a note that asks for a new one.
+  addEventListener("message", function (e) {
+    if (e.source === frame.contentWindow && e.data && typeof e.data.marsaReopen === "string") {
+      var next = "";
+      try { next = decodeURIComponent(e.data.marsaReopen.slice(0, 2000)); } catch (x) {}
+      open(next);
+    }
+  });
+  open(BOOT.next);
+})();
+</script>
+</body>
+</html>

@@ -22,11 +22,19 @@ map $request_uri $marsa_raw_path {
     default "";
 }
 
-# A document load with a bad or expired ticket goes back through the access check; anything else gets 401.
-map "$http_sec_fetch_dest:$http_accept" $marsa_is_doc {
-    "~^document:"      1;
-    "~^:.*text/html"   1;
-    default            0;
+# App pages load in the shell's frame. Without a good ticket, the frame asks the shell for a new one, a page
+# opened on its own goes back through the access check, and anything else gets 401.
+map "$http_sec_fetch_dest:$http_accept" $marsa_load {
+    "~^i?frame:"       frame;
+    "~^document:"      page;
+    "~^:.*text/html"   page;
+    default            other;
+}
+
+# HSTS wherever the browser came over TLS to this gateway (an empty value sends no header).
+map $https $marsa_hsts {
+    on      "max-age=31536000";
+    default "";
 }
 
 proxy_cache_path ${CACHE_DIR}/auth levels=1 keys_zone=marsa_auth:2m max_size=20m inactive=2m;
@@ -44,6 +52,7 @@ proxy_set_header Connection "";
 server {
     listen ${LISTEN};
     include /etc/nginx/marsa/marsa-tls-*.conf;
+    add_header Strict-Transport-Security $marsa_hsts always;
     server_name ${APPS_HOST};
     client_max_body_size 8m;
 
@@ -58,6 +67,9 @@ server {
     # App files behind the ticket (HD-03), under the enforced sandbox and the app CSP (HD-02, HD-16, HD-17).
     location ~ ^/a/(?<app>[a-z0-9]+)/t/(?<ticket>[^/]+)/(?<path>.*)$ {
         limit_except GET HEAD { deny all; }
+        # App pages run only inside the shell: its frame-src is what keeps an app from leaving with data (NFR-02).
+        # $marsa_raw_path is still URL-encoded, so it cannot add headers here.
+        if ($http_sec_fetch_dest = document) { return 302 /a/$app/?next=/$marsa_raw_path; }
         auth_request /_marsa_auth;
         auth_request_set $marsa_csp $upstream_http_x_marsa_csp;
         auth_request_set $marsa_version $upstream_http_x_marsa_version;
@@ -71,6 +83,7 @@ server {
         proxy_hide_header Cache-Control;
 
         add_header Content-Security-Policy $marsa_csp always;
+        add_header Strict-Transport-Security $marsa_hsts always;
         add_header Referrer-Policy no-referrer always;
         add_header X-Content-Type-Options nosniff always;
         add_header Cross-Origin-Opener-Policy same-origin always;
@@ -82,8 +95,16 @@ server {
     }
 
     location @marsa_reopen {
-        if ($marsa_is_doc = 1) {
-            return 302 /a/$app/?next=/$path&from=$ticket;
+        default_type text/html;
+        add_header Content-Security-Policy "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; frame-ancestors 'self'" always;
+        add_header Cache-Control no-store always;
+        add_header Referrer-Policy no-referrer always;
+        add_header Strict-Transport-Security $marsa_hsts always;
+        if ($marsa_load = frame) {
+            return 200 "<script>parent.postMessage({marsaReopen:location.pathname.split('/').slice(5).join('/')},'*')</script>";
+        }
+        if ($marsa_load = page) {
+            return 302 /a/$app/?next=/$marsa_raw_path;
         }
         return 401;
     }
@@ -103,12 +124,13 @@ server {
     }
 
     # Open an app (access check, privacy notice, ticket), request access, and the apps-domain sign-in.
-    location ~ ^/(a/[a-z0-9]+/?$|a/[a-z0-9]+/(ack|request-access)$|_sso/) {
+    location ~ ^/(a/[a-z0-9]+/?$|a/[a-z0-9]+/(ack|request-access|_open)$|_sso/) {
         proxy_pass http://marsa_api;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         add_header Referrer-Policy no-referrer always;
+        add_header Strict-Transport-Security $marsa_hsts always;
     }
 
     location = /healthz { access_log off; return 200 "ok\n"; }
@@ -119,6 +141,7 @@ server {
 server {
     listen ${LISTEN};
     include /etc/nginx/marsa/marsa-tls-*.conf;
+    add_header Strict-Transport-Security $marsa_hsts always;
     server_name ${PORTAL_HOST};
     client_max_body_size ${UPLOAD_LIMIT};
 
@@ -129,6 +152,7 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_request_buffering off;
         add_header Cache-Control no-store always;
+        add_header Strict-Transport-Security $marsa_hsts always;
         add_header X-Content-Type-Options nosniff always;
         add_header Referrer-Policy no-referrer always;
     }
@@ -148,6 +172,7 @@ server {
     location / {
         proxy_pass http://marsa_portal;
         add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" always;
+        add_header Strict-Transport-Security $marsa_hsts always;
         add_header X-Content-Type-Options nosniff always;
         add_header Referrer-Policy strict-origin-when-cross-origin always;
         add_header X-Frame-Options DENY always;

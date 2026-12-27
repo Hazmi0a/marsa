@@ -16,7 +16,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import __version__, db, tickets
-from .config import get_config
+from .config import get_config, secret_problem
 
 cfg = get_config()
 logging.basicConfig(level=logging.INFO, stream=sys.stdout, format="%(message)s")
@@ -65,10 +65,11 @@ if cfg.test_hooks:
 
 @app.on_event("startup")
 def startup():
-    if cfg.role in ("api", "all") and cfg.secret == "dev-only-secret-change-me" and not cfg.test_hooks:
-        logging.getLogger("marsa").warning("MARSA_SECRET is not set: development only")
     if cfg.role in ("api", "all"):
-        db.migrate()
+        problem = secret_problem(cfg)
+        if problem:
+            raise RuntimeError(f"{problem}. Set 64 random characters (openssl rand -hex 32) and start again.")
+        db.prepare()
 
 
 @app.on_event("shutdown")

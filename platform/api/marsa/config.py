@@ -22,13 +22,18 @@ class Config:
     role: str = field(default_factory=lambda: _env("MARSA_ROLE", "all"))
 
     database_url: str = field(default_factory=lambda: _env("MARSA_DATABASE_URL", "postgresql://marsa@localhost/marsa"))
+    # Migrations run as the owner of the tables; the platform itself runs as a role that can only add
+    # to the audit log (HD-06, NFR-07). Empty = one role for both (tests).
+    migrate_database_url: str = field(default_factory=lambda: _env("MARSA_MIGRATE_DATABASE_URL", ""))
+    app_db_role: str = field(default_factory=lambda: _env("MARSA_APP_DB_ROLE", ""))
+    migrate_on_start: bool = field(default_factory=lambda: _env("MARSA_MIGRATE_ON_START", "1") == "1")
     db_pool_max: int = field(default_factory=lambda: int(_env("MARSA_DB_POOL_MAX", "10")))
 
     # Browser-facing origins (HD-01: two domains).
     portal_origin: str = field(default_factory=lambda: _env("MARSA_PORTAL_ORIGIN", "http://portal.localhost:8080"))
     apps_origin: str = field(default_factory=lambda: _env("MARSA_APPS_ORIGIN", "http://apps.localhost:8080"))
 
-    # Signs access tickets and the apps-domain session cookie. Must be set in every real install.
+    # Signs access tickets and the apps-domain session cookie. The API refuses to start without a real one.
     secret: str = field(default_factory=lambda: _env("MARSA_SECRET", "dev-only-secret-change-me"))
 
     # Keycloak (OIDC). Issuer = the URL browsers see; internal URL = how containers reach it.
@@ -54,6 +59,9 @@ class Config:
     role_power_user: str = field(default_factory=lambda: _env("MARSA_ROLE_POWER_USER", "marsa-power-user"))
     publish_role: str = field(default_factory=lambda: _env("MARSA_PUBLISH_ROLE", ""))
 
+    # How long an account's groups, as Keycloak holds them, are reused before they are read again (FR-12).
+    access_recheck_s: int = field(default_factory=lambda: int(_env("MARSA_ACCESS_RECHECK_SECONDS", "120")))
+
     # Test hooks (never on in a real install).
     test_hooks: bool = field(default_factory=lambda: _env("MARSA_TEST_HOOKS", "0") == "1")
 
@@ -65,6 +73,25 @@ class Config:
     @property
     def secure_cookies(self) -> bool:
         return self.apps_origin.startswith("https://")
+
+
+DEV_SECRET = "dev-only-secret-change-me"
+MIN_SECRET = 32
+
+
+def secret_problem(cfg: Config) -> str | None:
+    """Why this signing key must not be used, or None. Anyone who knows the key can forge access tickets and sessions."""
+    if cfg.test_hooks:
+        return None  # local development and tests only
+    if not cfg.secret:
+        return "MARSA_SECRET is empty"
+    if cfg.secret == DEV_SECRET:
+        return "MARSA_SECRET is the public development value"
+    if any(ch.isspace() for ch in cfg.secret) or cfg.secret.startswith("#"):
+        return "MARSA_SECRET holds spaces or a comment, not a key"
+    if len(cfg.secret) < MIN_SECRET:
+        return f"MARSA_SECRET is shorter than {MIN_SECRET} characters"
+    return None
 
 
 @lru_cache

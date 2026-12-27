@@ -86,4 +86,6 @@ Top bar: product name · My apps · Shared with me · New app (if `me.can_publis
 
 ## Pages outside the portal (apps domain, served by the API)
 
-Not part of the per-client front end, but their text follows the client's notice and wording: privacy notice (classification, notice in English and Arabic, purpose, Continue · متابعة), no access (Request access / Access requested), expired (date, owner), taken down (owner), not published yet, app not found.
+Not part of the per-client front end, but their text follows the client's notice and wording: privacy notice (classification, notice in English and Arabic, purpose, Continue · متابعة), no access (Request access / Access requested), expired (date, owner), taken down (owner), not published yet, app not found, account not active, access cannot be checked right now.
+
+The app itself opens in a frame of a small platform page (the shell, `static/shell.html`) that shows nothing of its own. The shell lets the frame load only that app's pages, so an app cannot leave for another address with data. Links to other sites inside an app do not open.

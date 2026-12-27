@@ -12,7 +12,6 @@ from datetime import date, datetime, time as dtime, timezone
 from importlib import resources
 from typing import Literal
 
-import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field, field_validator
@@ -615,20 +614,11 @@ def dsr_delete(p: Person, request: Request, u: User = Me):
 @router.get("/directory")
 def directory(q: str = Query(min_length=2), u: User = Me):
     """People and groups for viewer lists, from Keycloak (brokered from the client's directory)."""
-    cfg = get_config()
-    if not cfg.apps_client_secret:
+    if not get_config().apps_client_secret:
         return []
-    base = cfg.oidc_server_base
     try:
-        tok = httpx.post(base + "/protocol/openid-connect/token", timeout=5, data={
-            "grant_type": "client_credentials", "client_id": cfg.apps_client, "client_secret": cfg.apps_client_secret,
-        }).json()["access_token"]
-        admin = base.replace("/realms/", "/admin/realms/")
-        h = {"Authorization": f"Bearer {tok}"}
-        users = httpx.get(admin + "/users", params={"search": q, "max": 10, "briefRepresentation": "true"},
-                          headers=h, timeout=5).json()
-        groups = httpx.get(admin + "/groups", params={"search": q, "max": 10, "briefRepresentation": "true"},
-                           headers=h, timeout=5).json()
+        users = auth.service_get("/users", search=q, max=10, briefRepresentation="true")
+        groups = auth.service_get("/groups", search=q, max=10, briefRepresentation="true")
     except Exception:
         return []
     out = [{"type": "user", "name": x["username"],

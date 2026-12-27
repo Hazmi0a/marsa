@@ -40,6 +40,8 @@ Each is a setting or one-line change; see the PR that introduced it.
 | Data-owner areas | Any `marsa-data-owner` reviews any app until areas are supplied |
 | Notifications | In the portal only (email later) |
 | Expiry | End of the chosen day, Riyadh time |
+| Group and account changes in Keycloak | Take effect within 2 minutes, also in open apps (`MARSA_ACCESS_RECHECK_SECONDS`) |
+| Links from an app to other sites | Blocked, like every other way out; the scan lists them for the owner |
 | Upload limit, ticket idle / max, store quota | 20 MB, 15 min / 10 h, 5 MB per app (admin settings) |
 
 Design documents (Business Case, PRD, HLD, Security & Privacy Design, Charter & Roadmap) live outside this repo.

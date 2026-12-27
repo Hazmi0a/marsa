@@ -121,7 +121,7 @@ def run_once() -> bool:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    db.migrate()
+    db.prepare()
 
     def stop(*_):
         global _stop

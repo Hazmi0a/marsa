@@ -7,8 +7,7 @@ check made at open.
 
 Format: base64url(json payload) "." base64url(hmac-sha256)[:22]
 Payload:
-  a    app id            u   username            w   may write (FR-28)
-  g    viewer-list groups that matched at open (re-checked on every call)
+  a    app id            u   username            w   could write at open (re-checked on every write, FR-28)
   tab  tab id for the per-tab sessionStorage store (HD-12, S-8)
   exp  idle expiry, slides on renewal (S-2)       max absolute expiry, never extended
 
@@ -22,7 +21,7 @@ import hmac
 import json
 import secrets
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from .config import get_config
 
@@ -42,7 +41,6 @@ class Ticket:
     write: bool
     exp: int
     max: int
-    groups: list[str] = field(default_factory=list)
     tab: str = ""
 
 
@@ -63,10 +61,10 @@ def new_tab_id() -> str:
     return secrets.token_urlsafe(9)
 
 
-def issue(app: str, user: str, write: bool, groups: list[str], idle_s: int, max_s: int,
+def issue(app: str, user: str, write: bool, idle_s: int, max_s: int,
           tab: str | None = None, now: float | None = None) -> str:
     now = int(now or time.time())
-    return _encode({"a": app, "u": user, "w": int(write), "g": groups, "tab": tab or new_tab_id(),
+    return _encode({"a": app, "u": user, "w": int(write), "tab": tab or new_tab_id(),
                     "exp": now + idle_s, "max": now + max_s})
 
 
@@ -85,7 +83,7 @@ def decode(token: str, app: str, allow_expired: bool = False, now: float | None 
     if not allow_expired and (now > p["exp"] or now > p["max"]):
         return None
     return Ticket(app=p["a"], user=p["u"], write=bool(p["w"]), exp=p["exp"], max=p["max"],
-                  groups=list(p.get("g") or []), tab=str(p.get("tab") or ""))
+                  tab=str(p.get("tab") or ""))
 
 
 def verify(token: str, app: str, now: float | None = None) -> Ticket | None:
@@ -95,7 +93,7 @@ def verify(token: str, app: str, now: float | None = None) -> Ticket | None:
 def renew(t: Ticket, idle_s: int, now: float | None = None) -> str:
     """Slide the idle expiry forward, capped by the absolute maximum."""
     now = int(now or time.time())
-    return _encode({"a": t.app, "u": t.user, "w": int(t.write), "g": t.groups, "tab": t.tab,
+    return _encode({"a": t.app, "u": t.user, "w": int(t.write), "tab": t.tab,
                     "exp": min(now + idle_s, t.max), "max": t.max})
 
 

@@ -25,7 +25,7 @@ build-backend = "setuptools.build_meta"
 include = ["marsa*"]
 
 [tool.setuptools.package-data]
-marsa = ["migrations/*.sql", "static/*.js", "gallery/*.md"]
+marsa = ["migrations/*.sql", "static/*.js", "static/*.html", "gallery/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

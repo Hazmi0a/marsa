@@ -126,6 +126,9 @@ def insert_platform_script(html: str, depth: int = 0) -> str:
 
 
 def decode_text(b: bytes) -> str:
+    """Text as the browser will read it: a byte-order mark decides, otherwise UTF-8."""
+    if b.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return b.decode("utf-16", errors="replace")
     if b.startswith(b"\xef\xbb\xbf"):
         b = b[3:]
     return b.decode("utf-8", errors="surrogateescape")

@@ -44,7 +44,11 @@ start() {
     psql -h 127.0.0.1 -p "$PG_PORT" -U postgres -tAc "select 1 from pg_database where datname='$db'" | grep -q 1 \
       || psql -h 127.0.0.1 -p "$PG_PORT" -U postgres -qc "create database $db"
   done
-  export MARSA_DATABASE_URL="postgresql://postgres@127.0.0.1:$PG_PORT/marsa"
+  # Two roles, as in a real install: the owner of the tables migrates, the platform runs as `marsa`.
+  psql -h 127.0.0.1 -p "$PG_PORT" -U postgres -tAc "select 1 from pg_roles where rolname='marsa'" | grep -q 1 \
+    || psql -h 127.0.0.1 -p "$PG_PORT" -U postgres -qc "create role marsa login"
+  export MARSA_DATABASE_URL="postgresql://marsa@127.0.0.1:$PG_PORT/marsa" MARSA_MIGRATE_ON_START=0
+  MARSA_MIGRATE_DATABASE_URL="postgresql://postgres@127.0.0.1:$PG_PORT/marsa" MARSA_APP_DB_ROLE=marsa "$PY" -m marsa.migrate
 
   # ---- Keycloak
   if [ ! -x "$STATE/keycloak/bin/kc.sh" ]; then
@@ -69,6 +73,7 @@ start() {
   # ---- API (+ app server) and worker
   export MARSA_ROLE=all MARSA_STORAGE=fs MARSA_FS_ROOT="$STATE/objects" MARSA_TEST_HOOKS="${MARSA_TEST_HOOKS:-1}"
   export MARSA_SECRET="${MARSA_SECRET:-dev-only-secret-change-me}"
+  export MARSA_ACCESS_RECHECK_SECONDS="${MARSA_ACCESS_RECHECK_SECONDS:-3}"
   export MARSA_OIDC_ISSUER="$MARSA_PORTAL_ORIGIN/auth/realms/marsa" MARSA_OIDC_INTERNAL_URL="http://127.0.0.1:8081/auth/realms/marsa"
   bg api "$PY" -m uvicorn marsa.main:app --host 127.0.0.1 --port 8000 --no-access-log
   wait_http http://127.0.0.1:8000/healthz api 60
